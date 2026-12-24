@@ -13,8 +13,8 @@ let touched = false; // true once the visitor has crossed something out
 const cites = (nums) => ` <span class="cites">(${nums.map((n) => `<span class="cite" data-c="${n}">${n}</span>`).join(", ")})</span>`;
 
 $("lines").innerHTML = LINES.map((l) => `<li class="line" id="l-${l.id}"><span class="txt"><span class="cut">${l.text}</span></span>${l.from ? cites(l.from) : ""}<p class="note"></p><p class="why pen"></p><div class="slot"></div></li>`).join("");
-$("srcs").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<li class="src" id="s-${n}"><p class="nm"><span class="cut">(${n}) ${s.name}</span></p>${s.flag ? `<p class="flag">${s.flag}</p>` : ""}<p class="q">${s.what}. “...${s.quote}...” <a href="${s.url}" target="_blank" rel="noopener">Open paper<span hidden> ${n}</span></a></p></li>`).join("");
-$("pick").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<button type="button" data-n="${n}" aria-pressed="false" aria-label="Cross out source ${n}, ${s.name}${s.flag ? ", " + s.flag : ""}">(${n}) ${s.short}${s.flag ? "<small>Retracted</small>" : ""}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M1 12 C25 6 55 15 99 7"/></svg></button>`).join("");
+$("srcs").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<li class="src" id="s-${n}"><p class="nm"><span class="cut">(${n}) ${s.name}</span></p>${s.flag ? `<p class="flag">${s.flag}</p>` : ""}<p class="q">${s.what}. “...${s.quote}...” <a href="${s.url}" target="_blank" rel="noopener" aria-label="Open paper: ${s.name}">Open paper</a></p></li>`).join("");
+$("pick").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<button type="button" data-n="${n}" aria-pressed="false" aria-label="Cross out source ${n}, ${s.name}${s.flag ? ", " + s.flag : ""}"><span class="who">(${n}) ${s.short}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M1 15 C28 9 58 13 99 5"/></svg></span>${s.flag ? "<small>Retracted</small>" : ""}</button>`).join("");
 
 function drawLine(l, v) {
   const el = $("l-" + l.id);
@@ -31,8 +31,8 @@ function drawFix(l, v) {
   const slot = $("l-" + l.id).querySelector(".slot");
   const fix = v.state === "falls" ? repairFor(l, crossed) : null;
   const html = v.state !== "falls" ? "" : fix
-    ? `<div class="fix"><b>New line</b>${fix.text}${cites(fix.from)}<p class="note">Rewritten by hand. Our agents will do this step.</p></div>`
-    : `<div class="fix"><p class="note">Next, our agents would look for new proof. If they find none, you decide.</p></div>`;
+    ? `<div class="fix"><b>New line</b>${fix.text}${cites(fix.from)}<p class="note">Rewritten by hand. Our AI agents will do this step.</p></div>`
+    : `<div class="fix"><p class="note">Next, our AI agents would look for new proof. If they find none, you decide.</p></div>`;
   if (slot.dataset.now !== html) { slot.innerHTML = html; slot.dataset.now = html; }
 }
 
@@ -42,8 +42,8 @@ function draw() {
   document.querySelectorAll("[data-c]").forEach((c) => c.classList.toggle("off", crossed.has(+c.dataset.c)));
   document.querySelectorAll("[data-n]").forEach((b) => { const on = crossed.has(+b.dataset.n); b.setAttribute("aria-pressed", on); $("s-" + b.dataset.n).classList.toggle("crossed", on); });
   const up = count.stands + count.same;
-  $("sum").textContent = demo ? (crossed.size ? "Source (1) was retracted in April 2026. Out it goes." : "Every line here rests on a source.")
-    : !touched ? "Your turn. Cross out any source."
+  $("sum").textContent = demo ? (crossed.size ? "The journal took paper (1) back in April 2026. Out it goes." : "Every line here rests on a source.")
+    : !touched ? "One line fell. Your turn: cross out any source."
     : !crossed.size ? "Nothing crossed out. Tap a source."
     : `${count.falls} ${count.falls === 1 ? "line falls" : "lines fall"}, ${count.check} to check again, ${up} still ${up === 1 ? "stands" : "stand"}`;
   $("act").hidden = !demo && !crossed.size;

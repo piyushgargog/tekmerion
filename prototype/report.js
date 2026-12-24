@@ -1,13 +1,13 @@
 // The report shown on the page, and the rule that decides what falls.
 // Written by hand from the papers' own abstracts and results. No AI runs here.
 const SOURCES = {
-  1: { name: "Wang and Fan 2025", short: "Wang", what: "51 studies pooled", flag: "Retracted, April 2026", url: "https://doi.org/10.1057/s41599-025-04787-y",
+  1: { name: "Wang and Fan 2025", short: "Wang", what: "Combines 51 studies", flag: "Retracted, April 2026", url: "https://doi.org/10.1057/s41599-025-04787-y",
        quote: "ChatGPT has a large positive impact on improving learning performance" },
   2: { name: "Kestin et al. 2025", short: "Kestin", what: "Harvard physics trial", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12179260/",
        quote: "students learn significantly more in less time when using the AI tutor" },
-  3: { name: "Bastani et al. 2025", short: "Bastani", what: "nearly 1,000 maths students", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12232635/",
+  3: { name: "Bastani et al. 2025", short: "Bastani", what: "Nearly 1,000 maths students", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12232635/",
        quote: "when access is subsequently taken away, students actually perform worse than those who never had access" },
-  4: { name: "LLAMA LIMA 2026", short: "LLAMA", what: "37 maths studies pooled, preprint", url: "https://arxiv.org/abs/2601.18685", includes: [3],
+  4: { name: "LLAMA LIMA 2026", short: "LLAMA", what: "Combines 37 maths studies, not peer reviewed yet", url: "https://arxiv.org/abs/2601.18685", includes: [3],
        quote: "Results indicate a robust overall positive effect" },
 };
 // from: sources that back the line. restsOn: other lines it depends on.
