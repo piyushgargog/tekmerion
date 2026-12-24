@@ -6,6 +6,7 @@ mod limit;
 mod planner;
 mod record;
 mod run;
+mod skeptic;
 mod store;
 mod transport;
 
@@ -18,6 +19,7 @@ pub use limit::{Limiter, Limits};
 pub use planner::plan;
 pub use record::{Claim, Line, LinkedBy, Review, Source, Verdict};
 pub use run::{Run, Stage, State, Steps, advance};
+pub use skeptic::review;
 pub use store::Store;
 pub use transport::{Http, Reply, Transport};
 
