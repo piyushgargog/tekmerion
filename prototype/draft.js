@@ -300,7 +300,7 @@ function summarise(found, falls, bare, check = 0) {
     concern ? `${count(concern, "reference has", "references have")} an expression of concern.` : "",
     bad ? "" : `No retraction found in the ${count(all.length - dark, "reference", "references")} we checked.`,
     dark ? `${count(dark, "reference was", "references were")} not checked.` : "",
-    bare ? `${count(bare, "line has", "lines have")} no citation we could read.` : "",
+    bare ? `We saw no citation in ${count(bare, "line", "lines")}.` : "",
   ].filter(Boolean).join(" ");
 }
 

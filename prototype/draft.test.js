@@ -133,7 +133,7 @@ test("decides what happens to a line", () => {
 });
 test("the summary never sounds like good news when it isn't", () => {
   assert.match(d.summarise(found({ 1: "unknown", 2: "unknown" }), 0, 0), /^We couldn’t check any/);
-  assert.equal(d.summarise(found({ 1: "none", 2: "unknown" }), 0, 1), "No retraction found in the 1 reference we checked. 1 reference was not checked. 1 line has no citation we could read.");
+  assert.equal(d.summarise(found({ 1: "none", 2: "unknown" }), 0, 1), "No retraction found in the 1 reference we checked. 1 reference was not checked. We saw no citation in 1 line.");
   assert.equal(d.summarise(found({ 1: "retracted", 2: "none" }), 2, 0, 1), "1 reference was retracted: 2 lines fall, 1 to check again.");
   assert.equal(d.summarise(found({ 1: "retracted" }), 0, 0), "1 reference was retracted.");
   assert.match(d.summarise(found({ 1: "concern", 2: "none" }), 0, 0, 1), /^1 reference has an expression of concern\./);

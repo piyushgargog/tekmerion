@@ -50,6 +50,6 @@
   $("go").addEventListener("click", run);
   $("try").addEventListener("click", () => { $("text").value = SAMPLE; run(); });
 
-  // The source buttons belong to the report above, so hide them while it is off screen.
-  new IntersectionObserver(([e]) => $("bar").classList.toggle("away", !e.isIntersecting), { rootMargin: "0px 0px -140px" }).observe(document.querySelector(".desk"));
+  // The source buttons belong to the report above. Hide them once the draft part reaches the middle of the screen.
+  new IntersectionObserver(([e]) => $("bar").classList.toggle("away", e.isIntersecting || e.boundingClientRect.top < 0), { rootMargin: "0px 0px -45% 0px" }).observe($("draft"));
 })();
