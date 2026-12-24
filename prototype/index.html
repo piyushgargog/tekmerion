@@ -4,83 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tekmerion: cross out a source</title>
-<style>
-:root { --ink: #141414; --soft: #5a5a5a; --red: #d0211c; --yellow: #ffe23d; --rule: #c4c7cc; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--yellow); color: var(--ink); font: 19px/1.4 "Times New Roman", Tinos, serif; }
-main { max-width: 720px; margin: 0 auto; padding: 16px 16px 210px; }
-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-header b { font-size: 24px; }
-header span { font-size: 15px; }
-h1 { font-size: clamp(30px, 8vw, 46px); font-weight: 400; line-height: 1.08; margin: 8px 0 14px; text-wrap: balance; }
-.paper { background: #fff; padding: 20px 18px; box-shadow: 0 4px 14px rgb(0 0 0 / .22); }
-h2 { font-size: 23px; margin: 0 0 6px; }
-ol { list-style: none; margin: 0; padding: 0; }
-.line { padding: 11px 0; border-bottom: 1px solid var(--rule); }
-.line:last-child { border: 0; }
-.line p { margin: 0; font-size: 21px; line-height: 1.3; }
-.line .txt { transition: background-color .25s; }
-.tag { font: 14px/1.7 Arial, sans-serif; color: var(--soft); }
-.tag b { margin-right: 6px; }
-.stands .tag b { color: var(--ink); }
-.falls .txt { background: var(--yellow); text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; }
-.falls .tag b, .check .tag b { color: var(--red); }
-.check .txt { background: var(--yellow); }
-.refs { margin-top: 22px; }
-.src { border-bottom: 1px solid var(--rule); padding: 10px 0; }
-.src:last-child { border: 0; padding-bottom: 0; }
-.src p { margin: 0; }
-.src .nm { font-size: 21px; }
-.crossed .nm { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; }
-.flag { color: var(--red); font: bold 14px/1.5 Arial, sans-serif; }
-.src .q { margin-top: 2px; font-size: 17px; color: var(--soft); }
-#bar { position: fixed; inset: auto 0 0; z-index: 2; background: var(--ink); color: #fff; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
-#bar > div { max-width: 688px; margin: 0 auto; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font: bold 15px/1.3 Arial, sans-serif; }
-#pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#pick button { position: relative; min-height: 48px; padding: 4px 8px; border: 0; background: #fff; color: var(--ink); font: 17px/1.15 "Times New Roman", Tinos, serif; cursor: pointer; }
-#pick small { display: block; color: var(--red); font: bold 12px/1.3 Arial, sans-serif; }
-#pick svg { position: absolute; left: 4%; top: 22%; width: 92%; height: 50%; pointer-events: none; clip-path: inset(-20px 100% -20px 0); transition: clip-path .25s ease-out; }
-#pick path { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-#pick [aria-pressed=true] svg { clip-path: inset(-20px 0 -20px 0); }
-#pick [aria-pressed=true] { background: #e8eaed; }
-button:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-a:focus-visible { outline-color: #1f4fd8; }
-#undo { min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--yellow); font: bold 15px Arial, sans-serif; text-decoration: underline; cursor: pointer; }
-#undo[hidden] { display: none; }
-@media (min-width: 640px) { #pick { grid-template-columns: repeat(4, 1fr); } main { padding-bottom: 150px; } }
-a { color: #1f4fd8; }
-footer { margin-top: 22px; font-size: 16px; }
-footer p { margin: 0 0 8px; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-</style>
+<meta name="description" content="A research report you can test. Cross out a source and see which lines fall.">
+<meta name="theme-color" content="#ffe23d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffe23d'/%3E%3Cpath d='M5 18C12 13 19 20 27 14' fill='none' stroke='%23d0211c' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-<header><b>Tekmerion</b><span>Team Outliers</span></header>
-<h1>Cross out a source. See what falls.</h1>
-<section class="paper"><h2>Does using AI help students learn?</h2><ol id="lines"></ol></section>
-<section class="paper refs"><h2>Sources</h2><ol id="srcs"></ol></section>
-<footer><p>We wrote this short report by hand from real papers. This page shows one step of Tekmerion: working out what falls. Our agents, which would then look for new proof, are not built yet.</p><p>A retraction doesn’t prove the opposite. It means that paper can’t hold the line up any more.</p></footer>
+  <header><b>Tekmerion</b><span>Team Outliers</span></header>
+  <h1>Cross out a source. <span class="nb">See what falls. <i class="pen" aria-hidden="true">says who??</i></span></h1>
+  <div class="desk">
+    <section class="paper" aria-labelledby="q"><h2 id="q">Does using AI help students learn?</h2><ol id="lines"></ol></section>
+    <section class="paper" aria-labelledby="s"><h2 id="s">Sources</h2><ol id="srcs"></ol></section>
+  </div>
+  <footer>
+    <p>We wrote this short report by hand from real papers. The page shows one step of Tekmerion: working out what falls. The agents that will look for new proof are not built yet.</p>
+    <p>A retraction doesn’t prove the opposite. It means that paper can’t hold the line up any more.</p>
+  </footer>
+  <noscript><p class="paper">This page needs JavaScript to show the report.</p></noscript>
 </main>
-<div id="bar"><div><div class="top"><span id="sum" role="status"></span><button id="undo" type="button" hidden>Undo</button></div><div id="pick"></div></div></div>
+<div id="bar"><div class="in"><div class="top"><p id="sum" role="status"></p><button id="act" type="button" hidden></button></div><div id="pick" role="group" aria-label="Sources you can cross out"></div></div></div>
 <script src="report.js"></script>
-<script>
-const crossed = new Set(), $ = (id) => document.getElementById(id);
-const NAME = { stands: "Still stands.", falls: "Falls.", check: "Check again." };
-$("lines").innerHTML = LINES.map((l) => `<li class="line" id="l-${l.id}"><p><span class="txt">${l.text}</span>${l.from ? " (" + l.from.join(",&nbsp;") + ")" : ""}</p><div class="tag"></div></li>`).join("");
-$("srcs").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<li class="src" id="s-${n}"><p class="nm">(${n}) ${s.name}</p>${s.flag ? `<p class="flag">${s.flag}</p>` : ""}<p class="q">${s.what}. “...${s.quote}...” <a href="${s.url}" target="_blank" rel="noopener">Open paper</a></p></li>`).join("");
-$("pick").innerHTML = Object.entries(SOURCES).map(([n, s]) => `<button type="button" data-n="${n}" aria-pressed="false" aria-label="Cross out source ${n}, ${s.name}${s.flag ? ", " + s.flag : ""}">(${n}) ${s.name.replace(/( et al\.)? \d{4}$/, "")}${s.flag ? "<small>Retracted</small>" : ""}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M1 12 C25 6 55 15 99 7"/></svg></button>`).join("");
-function draw() {
-  const r = judge(crossed), count = { stands: 0, falls: 0, check: 0, same: 0 };
-  for (const l of LINES) { const el = $("l-" + l.id), v = r[l.id]; count[v.state]++; el.className = "line " + v.state; el.querySelector(".tag").innerHTML = (NAME[v.state] ? `<b>${NAME[v.state]}</b>` : "") + v.why; }
-  document.querySelectorAll("[data-n]").forEach((b) => { const on = crossed.has(+b.dataset.n); b.setAttribute("aria-pressed", on); $("s-" + b.dataset.n).classList.toggle("crossed", on); });
-  $("sum").textContent = crossed.size ? `${count.falls} ${count.falls === 1 ? "line falls" : "lines fall"}, ${count.check} to check again, ${count.stands + count.same} still standing` : "Tap a source to cross it out. Start with (1).";
-  $("undo").hidden = !crossed.size;
-}
-$("pick").addEventListener("click", (e) => { const b = e.target.closest("[data-n]"); if (!b) return; const n = +b.dataset.n; crossed.has(n) ? crossed.delete(n) : crossed.add(n); draw(); });
-$("undo").addEventListener("click", () => { crossed.clear(); draw(); });
-draw();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
