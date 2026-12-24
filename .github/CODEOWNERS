@@ -1,0 +1,5 @@
+# Who gets asked to review. The last matching line wins.
+* @piyushgargog
+/crates/agents/ @vaibhavparmarog
+/crates/search/ @atharvasrivas
+/web/ @PrateekSharma8800
