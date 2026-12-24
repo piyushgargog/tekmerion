@@ -1,0 +1,13 @@
+# Keys never go in the repo
+.env
+.env.*
+!.env.example
+
+node_modules/
+.next/
+.vercel/
+__pycache__/
+.venv/
+*.log
+.DS_Store
+Thumbs.db
