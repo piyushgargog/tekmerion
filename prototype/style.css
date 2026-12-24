@@ -75,12 +75,12 @@ h3:focus { outline: none; }
 #bar { position: fixed; inset: auto 0 0; z-index: 2; background: var(--ink); color: #fff; padding: 6px 16px calc(12px + env(safe-area-inset-bottom)); transition: transform .25s ease-out, visibility .25s; }
 #bar.away { transform: translateY(100%); visibility: hidden; }
 .in { max-width: 1064px; margin: 0 auto; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; font: bold 0.9375rem/1.3 Arial, sans-serif; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; font: bold min(.9375rem, 19px)/1.3 Arial, sans-serif; }
 #act { flex: none; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--yellow); font: inherit; text-decoration: underline; cursor: pointer; }
 #act[hidden] { display: none; }
-#pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.1rem, 1fr)); gap: 7px; }
-#pick button { position: relative; min-width: 0; min-height: 50px; padding: 3px 2px; border: 0; background: #fff; color: var(--ink); font: 1rem/1.15 "Times New Roman", Tinos, serif; cursor: pointer; }
-#pick small { display: block; color: var(--red); font: bold 0.7188rem/1.3 Arial, sans-serif; }
+#pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+#pick button { position: relative; min-width: 0; min-height: 50px; padding: 3px 2px; border: 0; background: #fff; color: var(--ink); font: min(.9375rem, 18px)/1.15 "Times New Roman", Tinos, serif; cursor: pointer; }
+#pick small { display: block; color: var(--red); font: bold min(0.7188rem, 13px)/1.3 Arial, sans-serif; }
 .who { position: relative; display: inline-block; }
 #pick svg { position: absolute; left: -6%; top: 0; width: 112%; height: 100%; pointer-events: none; clip-path: inset(-20px 100% -20px 0); transition: clip-path .3s ease-out; }
 #pick path { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
@@ -100,6 +100,7 @@ a:focus-visible { outline: 3px solid #1f4fd8; outline-offset: 2px; }
   #draft > p, #text { max-width: 760px; }
   #out:not([hidden]) { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: start; }
 }
+/* The bar stays on screen, so its text stops growing before it hides the report. The full names are in the report itself. */
 /* A phone held sideways: keep the heading and the bar small, so the report is on screen. */
 @media (max-height: 480px) and (min-width: 560px) {
   main { padding-top: 8px; padding-bottom: 90px; }
