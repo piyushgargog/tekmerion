@@ -13,12 +13,26 @@
 <main>
   <header><b>Tekmerion</b><span>Team Outliers</span></header>
   <h1>Cross out a source. <span class="nb">See what falls. <i class="pen" aria-hidden="true">says who??</i></span></h1>
+  <p class="jump">Writing something yourself? <a href="#draft">Check your own draft</a></p>
   <div class="desk">
     <section class="paper" aria-labelledby="q"><h2 id="q">Does using AI help students learn?</h2><ol id="lines"></ol></section>
     <section class="paper" aria-labelledby="s"><h2 id="s">Sources</h2><ol id="srcs"></ol></section>
   </div>
+  <section class="paper" id="draft" aria-labelledby="d">
+    <h2 id="d">Check your own draft</h2>
+    <p>Paste text with numbered citations like [1], then your reference list with DOIs. We ask Crossref whether any of those papers was retracted.</p>
+    <label for="text">Your draft</label>
+    <textarea id="text" rows="8" spellcheck="false" placeholder="Your text [1]. More text [2, 3].&#10;&#10;References&#10;[1] Author (2025). Title. https://doi.org/10..."></textarea>
+    <div class="row"><button id="go" type="button">Check it</button><button id="try" type="button" class="plain">Try a sample</button></div>
+    <p id="say" role="status"></p>
+    <div id="out" hidden>
+      <div><h3 id="linesh" tabindex="-1">Your lines</h3><ol id="dlines"></ol></div>
+      <div><h3>Your references</h3><ol id="drefs"></ol></div>
+    </div>
+    <p class="note limits">This is a real check, with no AI in it. It misses a retraction that Crossref doesn’t list, and it can’t tell whether a paper really says what your line says. Your text stays in your browser. Only the DOIs go to Crossref.</p>
+  </section>
   <footer>
-    <p>We wrote this short report by hand from real papers. The page shows one step of Tekmerion: working out what falls. The agents that will look for new proof are not built yet.</p>
+    <p>We wrote the report at the top by hand from real papers. It shows one step of Tekmerion: working out what falls. The agents that will look for new proof are not built yet.</p>
     <p>A retraction doesn’t prove the opposite. It means that paper can’t hold the line up any more.</p>
   </footer>
   <noscript><p class="paper">This page needs JavaScript to show the report.</p></noscript>
@@ -26,5 +40,7 @@
 <div id="bar"><div class="in"><div class="top"><p id="sum" role="status"></p><button id="act" type="button" hidden></button></div><div id="pick" role="group" aria-label="Sources you can cross out"></div></div></div>
 <script src="report.js"></script>
 <script src="app.js"></script>
+<script src="draft.js"></script>
+<script src="draft-view.js"></script>
 </body>
 </html>

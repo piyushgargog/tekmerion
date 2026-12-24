@@ -16,6 +16,7 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 | Part | Status |
 |---|---|
 | Cross-out page (`prototype/`) | Works. The report in it was written by hand from real papers. No AI runs in it. |
+| Draft check (`prototype/`) | Works. Paste text with numbered citations, and it looks up each DOI in Crossref for a retraction. No AI runs in it. |
 | Agents, search, live reports | Planned, not built yet |
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
