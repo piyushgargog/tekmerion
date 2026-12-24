@@ -10,9 +10,9 @@ header { display: flex; justify-content: space-between; align-items: baseline; g
 header b { font-size: 23px; }
 header span { font-size: 15px; }
 h1 { font-size: clamp(30px, 8.4vw, 54px); font-weight: 400; line-height: 1.08; margin: 8px 0 16px; }
-.nb { white-space: nowrap; }
+.nb { display: inline-block; }
 .pen { font: 1em/1 Pen, "Segoe Print", cursive; color: var(--red); }
-h1 .pen { display: inline-block; font-size: .78em; transform: rotate(-5deg); margin-left: .1em; }
+h1 .pen { display: inline-block; white-space: nowrap; font-size: .78em; transform: rotate(-5deg); margin-left: .1em; }
 .desk { display: grid; gap: 22px; align-items: start; }
 .paper { background: #fff; padding: 18px 18px 14px; box-shadow: 0 4px 14px rgb(0 0 0 / .22); min-width: 0; }
 h2 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; }
@@ -93,5 +93,19 @@ a:focus-visible { outline: 3px solid #1f4fd8; outline-offset: 2px; }
   #draft { margin-top: 28px; }
   #draft > p, #text { max-width: 760px; }
   #out:not([hidden]) { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: start; }
+}
+/* A phone held sideways: keep the heading and the bar small, so the report is on screen. */
+@media (max-height: 480px) and (min-width: 560px) {
+  main { padding-top: 8px; padding-bottom: 90px; }
+  header span { display: none; }
+  header, h1, .jump { display: inline-block; margin: 0 14px 8px 0; }
+  h1 { font-size: 24px; }
+  .jump { font-size: 15px; }
+  .paper { padding-top: 10px; }
+  #bar { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .in { display: flex; align-items: center; gap: 12px; }
+  .top { flex: 1; min-width: 0; font-size: 14px; }
+  #pick { flex: 0 0 58%; }
+  #pick button { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; } }
