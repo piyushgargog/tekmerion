@@ -3,6 +3,10 @@
 //! Make one [`Models`] and share it, so limits are counted in one place.
 
 mod limit;
+mod planner;
+mod record;
+mod run;
+mod store;
 mod transport;
 
 use std::time::Duration;
@@ -11,6 +15,10 @@ use serde_json::{Value, json};
 use tokio::time::sleep;
 
 pub use limit::{Limiter, Limits};
+pub use planner::plan;
+pub use record::{Claim, Line, LinkedBy, Review, Source, Verdict};
+pub use run::{Run, Stage, State, Steps, advance};
+pub use store::Store;
 pub use transport::{Http, Reply, Transport};
 
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -56,6 +64,8 @@ pub enum Error {
     Api(String),
     /// The provider answered, but not with something usable.
     BadReply(String),
+    /// Saving or loading a run failed.
+    Store(String),
 }
 
 impl std::fmt::Display for Error {
@@ -65,6 +75,7 @@ impl std::fmt::Display for Error {
             Error::LimitReached(m) => write!(f, "limit reached: {m}"),
             Error::Api(m) => write!(f, "{m}"),
             Error::BadReply(m) => write!(f, "bad reply: {m}"),
+            Error::Store(m) => write!(f, "could not save the run: {m}"),
         }
     }
 }
