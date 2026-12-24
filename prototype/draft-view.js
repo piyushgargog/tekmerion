@@ -29,7 +29,7 @@
     $("out").hidden = true;
     const { refs, lines } = parseDraft($("text").value), cited = lines.filter((l) => l.cites.length);
     if (!$("text").value.trim()) return void ($("say").textContent = "Paste a draft first, or try the sample.");
-    if (!refs.length) return void ($("say").textContent = "We couldn’t find a reference list. Put it at the end, under the word “References”.");
+    if (!refs.length) return void ($("say").textContent = "We couldn’t find a numbered reference list. Put it at the end, under the word “References”, with each one starting like [1].");
     if (!cited.length) return void ($("say").textContent = "We couldn’t find citations like [1] or (1) in the text.");
     let found;
     try { found = await checkRefs(refs, { signal: mine.signal, onStep: (i, n) => { $("say").textContent = `Asking Crossref about reference ${i} of ${n}...`; } }); }

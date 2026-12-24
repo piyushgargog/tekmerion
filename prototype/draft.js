@@ -4,9 +4,10 @@ const MAX_REFS = 40;
 const GAP_MS = 260; // Crossref allows 5 requests a second for this kind of use, one at a time.
 
 function findDoi(text) {
-  const m = text.match(/10\.\d{4,9}\/[^\s"<>]+/);
+  const m = text.match(/(https?:\S*?)?(10\.\d{4,9}\/[^\s"<>]+)/);
   if (!m) return null;
-  let doi = m[0].replace(/[.,;:'’”]+$/, "");
+  // In a link, "?" and "#" start extras such as "?via=x" that aren't part of the DOI.
+  let doi = (m[1] ? m[2].replace(/[?#].*/, "") : m[2]).replace(/[.,;:'’”]+$/, "");
   // Drop a closing bracket that was never opened, as in "(doi: 10.1000/x)".
   for (const [open, close] of ["()", "[]"]) while (doi.endsWith(close) && doi.split(close).length > doi.split(open).length) doi = doi.slice(0, -1).replace(/[.,;:]+$/, "");
   return doi.toLowerCase();
@@ -14,34 +15,40 @@ function findDoi(text) {
 
 const REF_START = /^\s*(?:\[(\d{1,3})\]|\((\d{1,3})\)|(\d{1,3})[.)])\s+/;
 
+// Reads a numbered list. A list without numbers gives nothing: guessing which paper is [2]
+// could blame the wrong one.
 function parseRefs(text) {
   const refs = new Map();
-  let last = null;
-  const rows = text.split(/\r?\n/).filter((r) => r.trim());
-  const numbered = rows.some((r) => REF_START.test(r));
-  rows.forEach((row, i) => {
-    const m = numbered ? row.match(REF_START) : null;
-    if (numbered && !m) { if (last) refs.set(last, refs.get(last) + " " + row.trim()); return; }
-    last = m ? +(m[1] || m[2] || m[3]) : i + 1;
-    if (!refs.has(last)) refs.set(last, (m ? row.slice(m[0].length) : row).trim());
-  });
+  let last = null, kind = 0;
+  for (const row of text.split(/\r?\n/)) {
+    const m = row.match(REF_START), k = m ? [1, 2, 3].find((g) => m[g]) : 0, n = m ? +m[k] : 0;
+    // "45. " can also be a volume number at the start of a wrapped row, so "1." lists must count up by one.
+    if (m && (!kind || (k === kind && (k < 3 || n === last + 1))) && !refs.has(n)) { kind = k; last = n; refs.set(n, row.slice(m[0].length).trim()); }
+    else if (last !== null && row.trim()) refs.set(last, refs.get(last) + " " + row.trim());
+  }
   return [...refs].map(([n, t]) => ({ n, text: t, doi: findDoi(t) }));
 }
+
+const HEADING = /^[\s#*_]*(?:(?:\d{1,2}|[ivx]+)[.)]?\s+)?(?:references(?: and notes)?|bibliography|works cited|reference list|sources)[\s*_:.]*$/i;
 
 // Splits the paste into the body and the reference list.
 function splitDraft(text) {
   const rows = text.split(/\r?\n/);
-  let at = rows.findLastIndex((r) => /^\s*#*\s*(references|bibliography|works cited|reference list|sources)\s*:?\s*$/i.test(r));
+  let at = rows.findLastIndex((r) => HEADING.test(r));
   if (at >= 0) return { body: rows.slice(0, at).join("\n"), refs: rows.slice(at + 1).join("\n") };
   at = rows.findIndex((r) => REF_START.test(r) && findDoi(r));
   return at < 0 ? { body: text, refs: "" } : { body: rows.slice(0, at).join("\n"), refs: rows.slice(at).join("\n") };
 }
 
-const SHORT = /(?:\b(?:et al|e\.g|i\.e|cf|vs|fig|figs|eq|approx|dr|prof|no|vol|pp)|\b[A-Z])\.$/i;
+const SHORT = /(?:\b(?:et al|e\.g|i\.e|cf|vs|[Ff]igs?|[Ee]qs?|approx|Dr|Prof|No|[Vv]ol|pp)|\b[A-Z])\.$/;
+const BULLET = /^\s*(?:[-•*]|\d{1,2}[.)])\s+/;
 
 function sentences(body) {
   const out = [];
-  for (const para of body.split(/\n\s*\n|\r?\n(?=\s*[-•*]\s)/)) {
+  // Notes often put one point on each row with no full stop, so a citation at the end of a row ends the point.
+  const text = body.replace(/([\])])[ \t]*\r?\n(?=\s*["“‘]?[A-Z])/g, "$1\n\n");
+  for (const block of text.split(/\n\s*\n|\r?\n(?=\s*(?:[-•*]|\d{1,2}[.)])\s)/)) {
+    const para = block.replace(BULLET, "");
     // Keep "[2, 3]" in one piece, so the space inside it is not a place to split.
     const words = para.replace(/\s+/g, " ").replace(/[\[(]\d[\d ,;–-]*[\])]/g, (c) => c.replace(/ /g, "\u00a0")).trim().split(" ").filter(Boolean);
     let now = [];
@@ -61,7 +68,8 @@ function sentences(body) {
 function citesIn(sentence, style) {
   const re = style === "round" ? /\((\d{1,3}(?:\s*[-–,;]\s*\d{1,3})*)\)/g : /\[(\d{1,3}(?:\s*[-–,;]\s*\d{1,3})*)\]/g;
   const nums = new Set();
-  for (const m of sentence.matchAll(re)) for (const part of m[1].split(/[,;]/)) {
+  const joined = sentence.replace(/([\])])\s*[-–]\s*([\[(])(?=\d)/g, "–"); // "[1]–[3]" means 1 to 3
+  for (const m of joined.matchAll(re)) for (const part of m[1].split(/[,;]/)) {
     const [a, b] = part.split(/[-–]/).map((x) => parseInt(x, 10));
     if (b > a && b - a <= 50) for (let n = a; n <= b; n++) nums.add(n);
     else { nums.add(a); if (b) nums.add(b); }
@@ -87,6 +95,7 @@ function readNotice(work) {
 
 async function lookUp(doi, { get = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), signal } = {}) {
   for (let tries = 0; ; tries++) {
+    if (signal?.aborted) throw new Error("A newer check has started");
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000), pass = () => stop.abort();
     signal?.addEventListener("abort", pass);
     let r;
@@ -128,8 +137,8 @@ function judgeLine(cites, found) {
   if (!cites.length) return { state: "bare", why: "" };
   if (bad.length === cites.length) return { state: "falls", why: bad.length > 1 ? "all its sources were retracted" : "its only source was retracted" };
   if (bad.length && fine.length) return { state: "stands", why: `${nums(bad)} was retracted, still has ${nums(fine)}`.replace(/(and|,) (\(\d+\)) was/, "$1 $2 were") };
-  if (bad.length) return { state: "check", why: `${nums(bad)} ${bad.length > 1 ? "were" : "was"} retracted, and ${nums(concern.concat(dark))} needs a look` };
-  if (concern.length) return { state: "check", why: `${nums(concern)} has a warning on it` };
+  if (bad.length) return { state: "check", why: `${nums(bad)} ${bad.length > 1 ? "were" : "was"} retracted, and ${nums(concern.concat(dark))} ${concern.length + dark.length > 1 ? "need" : "needs"} a look` };
+  if (concern.length) return { state: "check", why: `${nums(concern)} ${concern.length > 1 ? "have warnings" : "has a warning"} on ${concern.length > 1 ? "them" : "it"}` };
   if (dark.length) return { state: "dark", why: `Not checked: ${nums(dark)}` };
   return { state: "same", why: "No retraction found" };
 }

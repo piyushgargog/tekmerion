@@ -12,10 +12,9 @@ test("finds DOIs in the ways people write them", () => {
   assert.equal(d.findDoi("[doi:10.1000/ab]"), "10.1000/ab");
   assert.equal(d.findDoi("No identifier here, 2025"), null);
 });
-test("reads numbered, wrapped and unnumbered reference lists", () => {
-  const r = d.parseRefs("[1] First paper.\n    https://doi.org/10.1000/a\n2. Second 10.1000/b\n(3) Third");
+test("reads numbered and wrapped reference lists", () => {
+  const r = d.parseRefs("[1] First paper.\n    https://doi.org/10.1000/a\n[2] Second 10.1000/b\n[3] Third");
   assert.deepEqual(r.map((x) => [x.n, x.doi]), [[1, "10.1000/a"], [2, "10.1000/b"], [3, null]]);
-  assert.deepEqual(d.parseRefs("One 10.1000/a\n\nTwo 10.1000/b").map((x) => x.n), [1, 2]);
 });
 test("reads citation lists and ranges", () => {
   assert.deepEqual(d.citesIn("A [1], b [2, 3] and c [5–7].", "square"), [1, 2, 3, 5, 6, 7]);
@@ -91,4 +90,35 @@ test("the summary never sounds like good news when nothing was checked", () => {
   assert.match(d.summarise(found({ 1: "unknown", 2: "unknown" }), 0, 0), /^We couldn’t check any/);
   assert.equal(d.summarise(found({ 1: "none", 2: "unknown" }), 0, 1), "No retraction found in the 1 reference we checked. 1 reference was not checked. 1 line has no citation.");
   assert.equal(d.summarise(found({ 1: "retracted", 2: "none" }), 2, 0), "1 reference was retracted, and 2 lines fall.");
+});
+test("never guesses numbers for a list that has none", () => {
+  assert.deepEqual(d.parseRefs("Smith. Good paper.\nhttps://doi.org/10.1000/good\nWang. Bad paper.\nhttps://doi.org/10.1000/bad"), []);
+});
+test("a volume number at the start of a wrapped row is not a new reference", () => {
+  const f = (t) => d.parseRefs(t).map((x) => [x.n, x.doi]);
+  assert.deepEqual(f("[1] Smith. Journal,\n45. https://doi.org/10.1000/a\n[2] B 10.1000/b"), [[1, "10.1000/a"], [2, "10.1000/b"]]);
+  assert.deepEqual(f("1. Smith. Journal,\n45. https://doi.org/10.1000/a\n2. B 10.1000/b"), [[1, "10.1000/a"], [2, "10.1000/b"]]);
+});
+test("drops link extras but keeps odd DOIs", () => {
+  assert.equal(d.findDoi("https://doi.org/10.1000/abc?via=x#sec"), "10.1000/abc");
+  assert.equal(d.findDoi("[paper](https://doi.org/10.1000/abc)"), "10.1000/abc");
+});
+test("one point on each row stays one line, so one good source can't cover for another line", () => {
+  assert.deepEqual(d.sentences("ChatGPT helps a lot [1]\nTutors help too [2]"), ["ChatGPT helps a lot [1]", "Tutors help too [2]"]);
+  assert.deepEqual(d.sentences("1. ChatGPT helps a lot [1]\n2. Tutors help too [2]"), ["ChatGPT helps a lot [1]", "Tutors help too [2]"]);
+  assert.deepEqual(d.sentences("A tutor\nhelped students [2]. The answer is no. Fine."), ["A tutor helped students [2].", "The answer is no.", "Fine."]);
+});
+test("reads a range written as two brackets", () => {
+  assert.deepEqual(d.citesIn("Shown before [1]–[3], [5].", "square"), [1, 2, 3, 5]);
+  assert.deepEqual(d.citesIn("Shown before (1)-(3).", "round"), [1, 2, 3]);
+});
+test("finds the heading when it is numbered or bold", () => {
+  for (const h of ["7. References", "VII. REFERENCES", "**References**", "## References:", "References and notes"])
+    assert.equal(d.parseDraft(`It helps [1].\n\n${h}\n[1] No DOI here\n[2] B 10.1000/b`).refs.length, 2, h);
+});
+test("an old check stops asking once a new one has started", async () => {
+  const stop = new AbortController(); let calls = 0;
+  const refs = [1, 2, 3].map((n) => ({ n, doi: "10.1000/" + n }));
+  await assert.rejects(d.checkRefs(refs, { signal: stop.signal, wait: async () => stop.abort(), get: async () => { calls++; return reply({ title: ["x"] }); } }));
+  assert.equal(calls, 1);
 });
