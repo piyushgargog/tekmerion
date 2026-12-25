@@ -10,7 +10,7 @@ Make one `Models` and share it, so limits are counted in one place.
 | `generate(Tier::Flash, system, prompt)` | Gemini 3.8 Flash | Final writing. 20 free requests a day |
 | `generate_json(tier, system, prompt, schema)` | Either | JSON that follows a schema |
 | `check(prompt)` | GPT-OSS 120B on Groq | One check |
-| `check_many(instruction, items)` | GPT-OSS 120B on Groq | Many checks, up to 10 in a request |
+| `check_many(instruction, items, answers)` | GPT-OSS 120B on Groq | Many checks, up to 10 in a request |
 
 Put `GEMINI_API_KEY` and `GROQ_API_KEY` in `.env` in the repo root. Then, from the root:
 

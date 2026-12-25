@@ -241,14 +241,16 @@ impl<T: Transport> Models<T> {
 
     /// Checks many items in as few requests as possible.
     ///
-    /// Returns one answer per item, in the same order. An item the model
-    /// skipped is `None`, never a guess.
+    /// Fills `answers`, one slot per item, as each request comes back, so the
+    /// finished ones survive if a later request fails. An item the model
+    /// skipped stays `None`, never a guess.
     pub async fn check_many(
         &self,
         instruction: &str,
         items: &[Value],
-    ) -> Result<Vec<Option<Value>>, Error> {
-        let mut answers = vec![None; items.len()];
+        answers: &mut [Option<Value>],
+    ) -> Result<(), Error> {
+        assert_eq!(items.len(), answers.len(), "one answer slot for each item");
         for group in group_items(items) {
             let numbered: Vec<Value> = group
                 .clone()
@@ -271,7 +273,7 @@ impl<T: Transport> Models<T> {
                 }
             }
         }
-        Ok(answers)
+        Ok(())
     }
 
     async fn send(
