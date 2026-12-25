@@ -2,6 +2,7 @@
 
 mod arxiv;
 mod http;
+mod openalex;
 mod paper;
 mod retraction;
 
