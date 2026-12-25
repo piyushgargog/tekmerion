@@ -20,3 +20,7 @@ cargo test -p agents                 # no keys or network needed
 ```
 
 The limit counts are kept in memory, so a restart starts from zero.
+
+## Known limit
+
+The Skeptic compares claims for disagreements against the first 4,500 characters of the claim list only. In a long run, later claims are not compared.

@@ -3,7 +3,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use agents::{Error, Line, Run, Stage, State, Steps, Store, advance};
+use agents::{
+    Claim, Error, Line, Review, Run, Source, Stage, State, Steps, Store, Verdict, advance,
+};
 
 /// Each step succeeds unless the next scripted error says otherwise.
 #[derive(Default)]
@@ -24,6 +26,25 @@ impl Script {
 impl Steps for Script {
     async fn step(&self, stage: Stage, run: &mut Run) -> Result<(), Error> {
         self.seen.lock().unwrap().push((stage, run.targets.clone()));
+        if stage == Stage::Search && run.sources.is_empty() {
+            run.sources.push(Source {
+                id: "s1".into(),
+                ..Source::default()
+            });
+            run.claims.push(Claim {
+                id: "c1".into(),
+                source_id: "s1".into(),
+                ..Claim::default()
+            });
+        }
+        // Reviews one claim before whatever this step's outcome is.
+        if stage == Stage::Check {
+            run.claims[0].review = Some(Review {
+                verdict: Verdict::Supported,
+                origin: None,
+                disputed_by: Vec::new(),
+            });
+        }
         if stage == Stage::Write && run.lines.is_empty() {
             run.lines = ["a", "b"]
                 .map(|id| Line {
@@ -67,8 +88,12 @@ async fn only_fallen_lines_go_back_to_search() {
     advance(&mut run, &script, &store).await.unwrap();
     assert_eq!(run.state, State::Done);
 
-    assert!(run.lines_fell(&["b".to_string()]));
+    assert!(!run.cross_out("unknown", &["b".to_string()]));
+    assert!(run.cross_out("s1", &["b".to_string()]));
+    let saved_before = run.crossed_out.clone();
     advance(&mut run, &script, &store).await.unwrap();
+    assert_eq!(saved_before, ["s1"]);
+    assert_eq!(store.load("r1").unwrap().unwrap().crossed_out, ["s1"]);
     let seen = script.seen.lock().unwrap();
     assert_eq!(seen[4], (Stage::Search, vec!["line b".to_string()]));
     assert!(run.repair.is_empty());
@@ -107,6 +132,8 @@ async fn a_stopped_run_continues_from_the_saved_stage() {
     let mut loaded = store.load("r1").unwrap().unwrap();
     assert_eq!(loaded.state, State::Working(Stage::Check));
     assert_eq!(loaded.tries, 0);
+    // The review finished before the limit was saved.
+    assert!(loaded.claims[0].review.is_some());
     let script = Script::default();
     advance(&mut loaded, &script, &store).await.unwrap();
     assert_eq!(script.seen.lock().unwrap()[0].0, Stage::Check);

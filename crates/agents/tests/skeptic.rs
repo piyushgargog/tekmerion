@@ -57,3 +57,37 @@ async fn keeps_only_what_points_into_the_record() {
     let d = claims[3].review.as_ref().unwrap();
     assert_eq!(d.verdict, Verdict::NotSupported);
 }
+
+/// Answers the first request, then hits the daily limit.
+struct OneThenQuota(std::sync::atomic::AtomicBool);
+
+impl Transport for OneThenQuota {
+    async fn post(&self, _: &str, _: &[(&str, String)], _: &Value) -> Result<Reply, String> {
+        let first = !self.0.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let answers: Vec<Value> = (0..10)
+            .map(|n| json!({ "n": n, "answer": { "verdict": "supported" } }))
+            .collect();
+        let content = json!({ "answers": answers }).to_string();
+        Ok(Reply {
+            status: if first { 200 } else { 429 },
+            retry_after: None,
+            body: if first {
+                json!({ "choices": [{ "message": { "content": content } }] })
+            } else {
+                json!({ "error": { "code": "quota_exceeded" } })
+            },
+        })
+    }
+}
+
+#[tokio::test]
+async fn finished_reviews_survive_a_limit() {
+    let keys = Keys {
+        groq: Some("test".into()),
+        ..Keys::default()
+    };
+    let models = Models::new(OneThenQuota(Default::default()), keys);
+    let mut claims: Vec<Claim> = (0..12).map(|n| claim(&n.to_string(), "q")).collect();
+    review(&models, &mut claims).await.unwrap_err();
+    assert_eq!(claims.iter().filter(|c| c.review.is_some()).count(), 10);
+}

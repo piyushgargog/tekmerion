@@ -40,6 +40,9 @@ pub struct Run {
     pub targets: Vec<String>,
     /// Lines being repaired. Empty on the first pass.
     pub repair: Vec<String>,
+    /// Sources the user crossed out. Their claims must not be cited again.
+    #[serde(default)]
+    pub crossed_out: Vec<String>,
     pub tries: u32,
     pub sources: Vec<Source>,
     pub claims: Vec<Claim>,
@@ -61,6 +64,7 @@ impl Run {
             state: State::AwaitingApproval,
             targets: Vec::new(),
             repair: Vec::new(),
+            crossed_out: Vec::new(),
             tries: 0,
             sources: Vec::new(),
             claims: Vec::new(),
@@ -79,16 +83,28 @@ impl Run {
         true
     }
 
-    /// The cross-out rule (#4) says these lines fell. Only they go back to search.
-    pub fn lines_fell(&mut self, ids: &[String]) -> bool {
-        let fallen: Vec<&Line> = self.lines.iter().filter(|l| ids.contains(&l.id)).collect();
-        if self.state != State::Done || fallen.is_empty() {
+    /// The user crosses out a source, and the cross-out rule (#4) says which
+    /// lines fell. Only those lines go back to search.
+    pub fn cross_out(&mut self, source: &str, fallen: &[String]) -> bool {
+        let known = self.sources.iter().any(|s| s.id == source)
+            || self.claims.iter().any(|c| c.source_id == source);
+        if self.state != State::Done || !known {
             return false;
         }
-        self.targets = fallen.iter().map(|l| l.text.clone()).collect();
-        self.repair = fallen.iter().map(|l| l.id.clone()).collect();
-        self.tries = 0;
-        self.state = State::Working(Stage::Search);
+        if !self.crossed_out.iter().any(|s| s == source) {
+            self.crossed_out.push(source.to_string());
+        }
+        let lines: Vec<&Line> = self
+            .lines
+            .iter()
+            .filter(|l| fallen.contains(&l.id))
+            .collect();
+        if !lines.is_empty() {
+            self.targets = lines.iter().map(|l| l.text.clone()).collect();
+            self.repair = lines.iter().map(|l| l.id.clone()).collect();
+            self.tries = 0;
+            self.state = State::Working(Stage::Search);
+        }
         true
     }
 
@@ -106,7 +122,7 @@ impl Run {
 /// Works until the run is done or needs the user.
 ///
 /// A [`Error::LimitReached`] stops the loop without counting a failure, so the
-/// run can carry on later.
+/// run can carry on later. Reviews finished before a failure are saved.
 pub async fn advance(run: &mut Run, steps: &impl Steps, store: &Store) -> Result<(), Error> {
     store.save(run)?;
     while let State::Working(stage) = run.state {
@@ -126,8 +142,15 @@ pub async fn advance(run: &mut Run, steps: &impl Steps, store: &Store) -> Result
                     }
                 };
             }
-            Err(error @ (Error::LimitReached(_) | Error::MissingKey(_))) => return Err(error),
             Err(error) => {
+                // Each review stands on its own and cost a request, so keep them.
+                if stage == Stage::Check {
+                    run.claims = next.claims;
+                }
+                if matches!(error, Error::LimitReached(_) | Error::MissingKey(_)) {
+                    store.save(run)?;
+                    return Err(error);
+                }
                 run.tries += 1;
                 if run.tries >= MAX_TRIES {
                     run.state = State::AskUser {
