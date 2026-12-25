@@ -165,9 +165,30 @@ async fn grouped_checks_keep_order_and_never_guess() {
     };
     let (fake, models) = setup(vec![rows(0..10), rows(10..20), rows(20..25)]);
     let items: Vec<Value> = (0..25).map(|i| json!({ "id": i })).collect();
-    let answers = models.check_many("Echo the id.", &items).await.unwrap();
+    let mut answers = vec![None; items.len()];
+    models
+        .check_many("Echo the id.", &items, &mut answers)
+        .await
+        .unwrap();
     assert_eq!(fake.sent.lock().unwrap().len(), 3);
     for (n, answer) in answers.iter().enumerate() {
         assert_eq!(*answer, (n != 3).then(|| json!(n)));
     }
+}
+
+#[tokio::test]
+async fn a_later_failure_keeps_the_finished_answers() {
+    let first: Vec<Value> = (0..10).map(|n| json!({ "n": n, "answer": n })).collect();
+    let (_, models) = setup(vec![
+        groq_ok(json!({ "answers": first }), 100),
+        fail(429, None, "quota_exceeded"),
+    ]);
+    let items: Vec<Value> = (0..12).map(|i| json!({ "id": i })).collect();
+    let mut answers = vec![None; items.len()];
+    let error = models
+        .check_many("Echo the id.", &items, &mut answers)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::LimitReached(_)));
+    assert_eq!(answers.iter().flatten().count(), 10);
 }

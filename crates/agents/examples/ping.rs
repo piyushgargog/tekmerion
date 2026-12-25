@@ -22,8 +22,9 @@ async fn main() {
                 "quote": "Some patients reported mild improvement." }),
     ];
     let instruction = "Does the quote support the claim? Answer yes or no.";
-    match models.check_many(instruction, &items).await {
-        Ok(answers) => println!("Groq: {answers:?}"),
+    let mut answers = vec![None; items.len()];
+    match models.check_many(instruction, &items, &mut answers).await {
+        Ok(()) => println!("Groq: {answers:?}"),
         Err(e) => println!("Groq failed: {e}"),
     }
 }

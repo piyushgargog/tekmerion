@@ -1,0 +1,31 @@
+name: Auto-assign
+
+# A new or relabelled issue with no owner goes to the person who owns that area.
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.issue.assignees[0] == null
+    steps:
+      - name: Assign by label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABELS: ${{ toJson(github.event.issue.labels.*.name) }}
+        run: |
+          case "$LABELS" in
+            *'"backend"'*) owner=piyushgargog ;;
+            *'"agents"'*) owner=vaibhavparmarog ;;
+            *'"search"'*) owner=atharvasrivas ;;
+            *'"frontend"'*) owner=PrateekSharma8800 ;;
+            *) echo "No area label, left for the team to pick"; exit 0 ;;
+          esac
+          gh issue edit "$NUMBER" --repo "$REPO" --add-assignee "$owner"
