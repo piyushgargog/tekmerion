@@ -67,7 +67,7 @@ async fn writer_rejects_citations_that_are_not_usable() {
         let models = models(vec![
             json!({ "lines": [{ "id": "x", "text": "t", "claims": [bad] }] }),
         ]);
-        let error = write(&models, Tier::Lite, "q", &claims, &[], &[], &[])
+        let error = write(&models, Tier::Lite, "q", &claims, &[], &[], &[], &[])
             .await
             .unwrap_err();
         assert!(error.to_string().contains("not in the record"));
@@ -82,7 +82,7 @@ fn retracted_sources_are_not_used() {
         retracted: true,
         ..Source::default()
     }];
-    assert!(usable(&claims, &sources).is_empty());
+    assert!(usable(&claims, &sources, &[]).is_empty());
 }
 
 #[tokio::test]
@@ -92,9 +92,18 @@ async fn repair_changes_only_the_fallen_line() {
     let models = models(vec![
         json!({ "lines": [{ "id": "l1", "text": "new", "claims": ["a"] }] }),
     ]);
-    let new = write(&models, Tier::Lite, "q", &claims, &[], &old, &["l1".into()])
-        .await
-        .unwrap();
+    let new = write(
+        &models,
+        Tier::Lite,
+        "q",
+        &claims,
+        &[],
+        &[],
+        &old,
+        &["l1".into()],
+    )
+    .await
+    .unwrap();
     assert_eq!(new[0].text, "new");
     assert_eq!(new[1], old[1]);
 }
@@ -106,12 +115,25 @@ async fn analyst_links_only_to_earlier_lines_and_keeps_user_links() {
     correct(
         &mut lines,
         &claims,
+        &[],
+        &[],
         "l3",
         vec!["a".into()],
         vec!["l1".into()],
     )
     .unwrap();
-    assert!(correct(&mut lines, &claims, "l1", vec!["zz".into()], vec![]).is_err());
+    assert!(
+        correct(
+            &mut lines,
+            &claims,
+            &[],
+            &[],
+            "l1",
+            vec!["zz".into()],
+            vec![]
+        )
+        .is_err()
+    );
 
     let models = models(vec![json!({ "links": [
         { "id": "l1", "rests_on": ["l2"] },
@@ -160,4 +182,55 @@ async fn the_team_takes_a_run_from_plan_to_report() {
         .unwrap();
     assert_eq!(run.state, State::Done);
     assert_eq!(run.lines[0].id, "l1");
+}
+
+#[test]
+fn a_user_link_needs_a_usable_claim() {
+    let claims = [
+        claim("a", Verdict::Supported),
+        claim("b", Verdict::NotSupported),
+    ];
+    let mut lines = [line("l1", &["a"])];
+    let crossed = ["s-a".to_string()];
+    for (ids, crossed) in [
+        (vec![], &[][..]),
+        (vec!["b"], &[][..]),
+        (vec!["a"], &crossed[..]),
+    ] {
+        let ids = ids.into_iter().map(String::from).collect();
+        assert!(correct(&mut lines, &claims, &[], crossed, "l1", ids, vec![]).is_err());
+    }
+    assert_eq!(lines[0], line("l1", &["a"]));
+}
+
+struct NothingNew;
+
+impl Search for NothingNew {
+    async fn find(&self, _: &[String]) -> Result<(Vec<Source>, Vec<Claim>), Error> {
+        Ok((Vec::new(), Vec::new()))
+    }
+}
+
+#[tokio::test]
+async fn a_saved_claim_repairs_a_crossed_out_line() {
+    let team = Team {
+        models: models(vec![
+            json!({ "lines": [{ "id": "l1", "text": "new", "claims": ["b"] }] }),
+        ]),
+        search: NothingNew,
+        writer: Tier::Lite,
+    };
+    let mut run = Run::new("r", "q", vec!["p".into()]);
+    run.claims = vec![
+        claim("a", Verdict::Supported),
+        claim("b", Verdict::Supported),
+    ];
+    run.lines = vec![line("l1", &["a"])];
+    run.state = State::Done;
+    assert!(run.cross_out("s-a", &["l1".to_string()]));
+    advance(&mut run, &team, &Store::in_memory().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(run.state, State::Done);
+    assert_eq!(run.lines[0].claims, ["b"]);
 }

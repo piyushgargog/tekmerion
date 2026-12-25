@@ -4,7 +4,7 @@ use std::future::Future;
 
 use crate::record::{Claim, Source};
 use crate::run::{Run, Stage, Steps};
-use crate::{Error, Models, Tier, Transport, link, review, write};
+use crate::{Error, Models, Tier, Transport, link, review, usable, write};
 
 /// Discovery and the Extractor, which live in `crates/search` (#10, #12).
 pub trait Search: Send + Sync {
@@ -39,8 +39,11 @@ impl<T: Transport, S: Search> Steps for Team<T, S> {
                         run.claims.push(claim);
                     }
                 }
-                if run.claims.len() == before {
-                    return Err(Error::BadReply("the search found nothing new".into()));
+                // A claim already saved may be enough to repair a line.
+                if run.claims.len() == before
+                    && usable(&run.claims, &run.sources, &run.crossed_out).is_empty()
+                {
+                    return Err(Error::BadReply("no claim left to write from".into()));
                 }
             }
             Stage::Check => review(&self.models, &mut run.claims).await?,
@@ -51,6 +54,7 @@ impl<T: Transport, S: Search> Steps for Team<T, S> {
                     &run.question,
                     &run.claims,
                     &run.sources,
+                    &run.crossed_out,
                     &run.lines,
                     &run.repair,
                 )

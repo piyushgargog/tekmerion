@@ -4,8 +4,8 @@ use std::collections::{BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
-use crate::record::{Claim, Line, LinkedBy};
-use crate::{Error, Models, Tier, Transport};
+use crate::record::{Claim, Line, LinkedBy, Source};
+use crate::{Error, Models, Tier, Transport, usable};
 
 const SYSTEM: &str = "Some lines of a report are conclusions that depend on earlier lines. \
 For each line, list the ids of the earlier lines it would fall without. Most lines depend \
@@ -71,10 +71,14 @@ pub fn sources_of(line: &Line, claims: &[Claim]) -> BTreeSet<String> {
         .collect()
 }
 
-/// The user corrects which claims and lines a line rests on.
+/// The user corrects which claims and lines a line rests on. The line must keep
+/// at least one claim, and only claims the Writer could use.
+#[allow(clippy::too_many_arguments)]
 pub fn correct(
     lines: &mut [Line],
     claims: &[Claim],
+    sources: &[Source],
+    crossed_out: &[String],
     line_id: &str,
     new_claims: Vec<String>,
     rests_on: Vec<String>,
@@ -83,12 +87,16 @@ pub fn correct(
         .iter()
         .position(|l| l.id == line_id)
         .ok_or_else(|| Error::BadReply(format!("no line {line_id}")))?;
+    if new_claims.is_empty() {
+        return Err(Error::BadReply("a line needs at least one claim".into()));
+    }
+    let allowed = usable(claims, sources, crossed_out);
     if let Some(bad) = new_claims
         .iter()
-        .find(|id| !claims.iter().any(|c| &c.id == *id))
+        .find(|id| !allowed.iter().any(|c| &c.id == *id))
     {
         return Err(Error::BadReply(format!(
-            "citation {bad} is not in the record"
+            "claim {bad} is not in the record, not supported, or from a dropped source"
         )));
     }
     if let Some(bad) = rests_on
