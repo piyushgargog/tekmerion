@@ -3,7 +3,10 @@
 .env.*
 !.env.example
 
+target/
 node_modules/
+*.db
+*.db-*
 .next/
 .vercel/
 __pycache__/

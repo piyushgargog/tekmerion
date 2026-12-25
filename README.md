@@ -16,6 +16,7 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 | Part | Status |
 |---|---|
 | Cross-out page (`prototype/`) | Works. The report in it was written by hand from real papers. No AI runs in it. |
+| Draft check (`prototype/`) | Works. Paste text with numbered citations, and it looks up each DOI in Crossref for a retraction. No AI runs in it. |
 | Agents, search, live reports | Planned, not built yet |
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
@@ -35,7 +36,18 @@ Six agents share one record of claims, and an orchestrator hands out the work.
 | Analyst | Maps which line rests on which source |
 | Writer | Writes from saved claims only |
 
-Planned stack: Gemini Flash to plan and write, GPT-OSS on Groq to check, LangGraph, FastAPI, Next.js, PostgreSQL with pgvector. Papers and retraction notices come from arXiv, OpenAlex and Crossref.
+## Planned stack
+
+| Part | Built with |
+|---|---|
+| Claim record, backend, agents, search | Rust: Axum, Tokio, reqwest, serde |
+| Agent loop | Our own. It saves its state after every step, so a run can pause for the user and carry on later |
+| Database and step log | SQLite |
+| Writing | Gemini 3.8 Flash |
+| Checking | GPT-OSS 120B on Groq |
+| Papers and retraction notices | OpenAlex, arXiv, Crossref |
+| Website | Next.js, TypeScript, Tailwind |
+| Prototype page | HTML, CSS, JavaScript |
 
 ## Limits
 
