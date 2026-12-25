@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Report } from "@/lib/types";
 import Control from "./control";
 import Home from "./home";
@@ -7,6 +8,7 @@ import Overlays from "./overlays";
 import Sources from "./sources";
 import { Icon, ThemeButton, type IconName } from "./ui";
 import { useSentry, type Tab } from "./use-sentry";
+import Welcome from "./welcome";
 
 export const TABS: { id: Tab; icon: IconName; label: string; title: string }[] = [
   { id: "home", icon: "home", label: "Home", title: "My draft" },
@@ -24,13 +26,35 @@ export default function Phone({ report, crossed, onCrossed, start }: {
   const app = useSentry(report, crossed, onCrossed, start);
   const { tab, setTab, source, setSource, line, setLine, mode, setMode, hit, change, toggle, openLine, openLive, setSheet } = app;
   const meta = TABS.find((t) => t.id === tab)!;
+  const [welcome, setWelcome] = useState(start === "home");
+
+  if (welcome) {
+    const enter = (to: Tab) => {
+      setTab(to);
+      setWelcome(false);
+    };
+    return (
+      <section className="phone" aria-label="Phone showing Welcome">
+        <div className="island" />
+        <header className="top">
+          <span className="avatar"><Icon name="quote" /></span>
+          <h2 aria-hidden="true" />
+          <ThemeButton />
+        </header>
+        <div className="screen">
+          <Welcome app={app} onStart={() => enter("home")} />
+        </div>
+        <Overlays app={app} />
+      </section>
+    );
+  }
 
   return (
     <section className="phone" aria-label={`Phone showing ${meta.label}`}>
       <div className="island" />
       <header className="top">
         {tab === "home" ? (
-          <span className="avatar"><Icon name="quote" /></span>
+          <button type="button" className="avatar" aria-label="Welcome page" onClick={() => setWelcome(true)}><Icon name="quote" /></button>
         ) : (
           <button type="button" className="round" aria-label="Back to home" onClick={() => setTab("home")}><Icon name="back" /></button>
         )}

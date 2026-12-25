@@ -10,6 +10,7 @@ import { TABS } from "./phone";
 import Sources from "./sources";
 import { Icon, SlideAction, ThemeButton } from "./ui";
 import { useSentry, type Sentry, type Tab } from "./use-sentry";
+import Welcome from "./welcome";
 
 type Next = { id: string; label: string };
 
@@ -57,6 +58,9 @@ function HomeBoard({ app }: { app: Sentry }) {
   const off = crossed.has(source);
   return (
     <>
+      <Screen id="welcome" title="Welcome" next={{ id: "sources", label: "Sources" }}>
+        <Welcome app={app} onStart={() => go("sources")} />
+      </Screen>
       <Screen id="sources" title="Sources" next={{ id: "draft", label: "Lines of the draft" }}>
         <div className="chips" role="group" aria-label="Sources">
           {report.sources.map((s) => (

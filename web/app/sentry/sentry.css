@@ -402,6 +402,87 @@ html:has(.web) { scroll-behavior: smooth; scroll-snap-type: y proximity; }
   .sx .web .full-every .face { min-height: 200px; }
 }
 
+/* Where a visitor lands */
+.welcome { display: grid; gap: 18px; justify-items: center; text-align: center; }
+.welcome > * { min-width: 0; }
+.welcome-lamp, .welcome-text { display: grid; gap: 14px; justify-items: center; }
+.welcome .dial { width: min(64%, 30svh, 260px); }
+.welcome .knob { display: none; }
+.welcome-line { max-width: 420px; font-size: 15px; transition: color 0.4s; }
+.welcome-line b { display: block; font-size: 12px; font-weight: 600; color: var(--s-on); }
+.welcome-line small { animation: s-in 0.4s backwards; }
+.welcome-line[data-out="true"] span { color: var(--s-soft); text-decoration: line-through var(--s-bad) 2px; }
+.welcome-line[data-out="true"] :is(b, small) { color: var(--s-bad); }
+.eyebrow { display: inline-block; padding: 3px 14px; border-radius: 20px; font-size: 12px; color: var(--s-on); background: var(--s-card2); border: 1px solid var(--s-edge); animation: s-in 0.6s backwards; }
+.welcome h1 { margin: 0; font-size: clamp(46px, 7vw, 96px); font-weight: 700; line-height: 1; letter-spacing: -0.02em; animation: s-rise 0.8s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes s-rise { from { opacity: 0; translate: 0 28px; filter: blur(8px); } }
+.welcome-text > .about { max-width: 520px; color: var(--s-soft); font-size: 15px; animation: s-in 0.6s 0.25s backwards; }
+.sx .welcome .tagline { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 600; line-height: 1.2; }
+.tagline span { display: inline-block; animation: s-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.tagline span:first-child { margin-right: 0.3em; }
+.tagline span:last-child { color: var(--s-on); }
+.outcomes { display: grid; gap: 6px; text-align: left; }
+.outcomes li { display: flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 16px; font-size: 13px; background: var(--s-card); border: 1px solid var(--s-edge); animation: s-in 0.5s backwards; }
+.outcomes li[data-state="stands"] svg { color: var(--s-on); }
+.outcomes li[data-state="falls"] svg { color: var(--s-bad); }
+.outcomes li[data-state="check"] svg { color: var(--s-warn); }
+.outcomes svg { flex: none; }
+.sx .welcome .try { display: flex; gap: 12px; align-items: center; min-height: 54px; padding: 5px 22px 5px 6px; border-radius: 30px; font-weight: 500; background: color-mix(in srgb, var(--s-red) 28%, transparent); border: 1px solid var(--s-edge); transition: background 0.3s, transform 0.15s; animation: s-beat 2.6s 1.5s infinite; }
+.sx .welcome .try[data-off="true"] { background: color-mix(in srgb, var(--s-green) 30%, transparent); animation: none; }
+.sx .welcome .try:active { transform: scale(0.95); }
+.try span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: #fff; background: var(--s-red); }
+.try[data-off="true"] span { background: var(--s-green); }
+@keyframes s-beat { 0% { box-shadow: 0 0 0 0 rgb(220 80 70 / 0.5); } 60%, 100% { box-shadow: 0 0 0 14px rgb(220 80 70 / 0); } }
+.welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sx .welcome-actions button { flex: none; min-height: 46px; padding: 0 24px; border-radius: 26px; border: 1px solid var(--s-edge); }
+.sx .welcome-actions .primary { border-color: transparent; }
+.web .full-welcome > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.web .welcome { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 32px; align-items: center; justify-items: stretch; }
+.web .welcome .dial { width: min(100%, 50svh, 480px); }
+.web .welcome-text { justify-items: start; gap: 14px; text-align: left; }
+.web .welcome-text > .about { font-size: 17px; }
+.web .welcome-actions { justify-content: flex-start; }
+
+@media (max-height: 700px) {
+  .mobile .welcome, .mobile .welcome-lamp, .mobile .welcome-text { gap: 8px; }
+  .mobile .screen:has(.welcome) { padding-bottom: 12px; }
+  .mobile .welcome .dial { width: min(52%, 22svh); }
+  .mobile .welcome-line { font-size: 13px; }
+  .mobile .welcome h1 { font-size: 38px; }
+  .mobile .welcome-text > .about { font-size: 12.5px; }
+  .sx.mobile .welcome .tagline { font-size: 18px; }
+  .mobile .eyebrow, .mobile .outcomes, .mobile .welcome-line small { display: none; }
+  .sx.mobile .welcome .try { min-height: 46px; }
+  .mobile .try span { width: 34px; height: 34px; }
+  .sx.mobile .welcome-actions button { min-height: 42px; padding: 0 16px; }
+}
+
+@media (min-width: 900px) and (max-height: 820px) {
+  .web .welcome h1 { font-size: 58px; }
+  .web .welcome-text { gap: 8px; }
+  .web .welcome-text > .about { font-size: 15px; }
+  .sx .web .welcome .tagline { font-size: 21px; }
+  .web .outcomes { gap: 4px; }
+  .web .outcomes li { padding: 4px 12px; }
+  .sx .web .welcome .try { min-height: 46px; }
+  .web .try span { width: 34px; height: 34px; }
+}
+
+/* On a phone the name and introduction come first, then the lamp. */
+.mobile .welcome-lamp, .mobile .welcome-text { display: contents; }
+.mobile .welcome > * > * { order: 3; }
+.mobile .welcome .eyebrow, .mobile .welcome h1, .mobile .welcome .about { order: 1; }
+.mobile .welcome .dial, .mobile .welcome-line { order: 2; }
+.mobile .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.mobile .welcome > * > * { flex: none; max-width: 100%; }
+@media (min-height: 701px) and (max-height: 900px) {
+  .mobile .welcome { gap: 9px; }
+  .mobile .welcome .dial { width: min(52%, 22svh); }
+}
+@media (max-height: 700px) {
+  .mobile .welcome { gap: 7px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html:has(.web) { scroll-behavior: auto; }
   .full:not([data-seen]) .full-body { opacity: 1; translate: none; }
