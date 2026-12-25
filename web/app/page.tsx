@@ -1,3 +1,5 @@
+import App from "./sentry/app";
+
 export default function Page() {
-  return <main>Tekmerion</main>;
+  return <App start="home" />;
 }
