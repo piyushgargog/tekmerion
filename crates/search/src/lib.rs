@@ -1,13 +1,17 @@
-//! Finds papers and checks them for retractions.
+//! Finds papers, checks them for retractions and pulls claims out of them.
 
 mod arxiv;
 mod discovery;
 mod http;
 mod openalex;
 mod paper;
+mod quote;
 mod retraction;
+mod text;
 
 pub use discovery::Discovery;
 pub use http::{Fetch, Page, Web};
 pub use paper::{Kind, Paper};
+pub use quote::Text;
 pub use retraction::{Crossref, Status, Why};
+pub use text::read;
