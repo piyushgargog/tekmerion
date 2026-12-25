@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Crossed } from "@/lib/crossed";
 import type { Report } from "@/lib/types";
+import { ActivityList, AgentCards, MockNote, Monitor, NowList, PlanChange, useRunPlayer } from "./agents";
 import { BulbTab, CurtainTab, MeterTab } from "./control";
 import { LineCards, Paper } from "./home";
 import { lineNumber, linesUsing, sourceById } from "./model";
@@ -61,7 +62,7 @@ function HomeBoard({ app }: { app: Sentry }) {
   return (
     <>
       <Screen id="welcome" title="Welcome" next={{ id: "sources", label: "Sources" }}>
-        <Welcome app={app} onStart={() => go("sources")} />
+        <Welcome app={app} onStart={() => go("sources")} onAgents={() => app.setTab("agents")} />
       </Screen>
       <Screen id="sources" title="Sources" next={{ id: "draft", label: "Lines of the draft" }}>
         <div className="chips" role="group" aria-label="Sources">
@@ -127,6 +128,31 @@ function SourcesBoard({ app }: { app: Sentry }) {
   );
 }
 
+function AgentsBoard({ app }: { app: Sentry }) {
+  const { run, setRun } = app;
+  useRunPlayer({ view: run, onView: setRun });
+  return (
+    <>
+      <Screen id="now" title="Working now" next={{ id: "six", label: "The six agents" }}>
+        <div className="now-split">
+          <div><Monitor view={run} onView={setRun} /></div>
+          <div>
+            <PlanChange step={run.step} />
+            <NowList step={run.step} />
+            <MockNote />
+          </div>
+        </div>
+      </Screen>
+      <Screen id="six" title="The six agents" next={{ id: "activity", label: "Activity" }}>
+        <AgentCards step={run.step} />
+      </Screen>
+      <Screen id="activity" title="Activity">
+        <ActivityList view={run} onView={setRun} />
+      </Screen>
+    </>
+  );
+}
+
 // The web layout: the same pieces as the phone, laid out side by side.
 export default function Web({ report, crossed, onCrossed, start }: {
   report: Report;
@@ -168,6 +194,7 @@ export default function Web({ report, crossed, onCrossed, start }: {
         {tab === "report" && <ReadReport report={report} crossed={app.crossed} onToggle={app.toggle} />}
         {tab === "lines" && <LinesBoard app={app} />}
         {tab === "sources" && <SourcesBoard app={app} />}
+        {tab === "agents" && <AgentsBoard app={app} />}
       </main>
       <footer>Sample report, written by hand from real papers. No AI made it.</footer>
 

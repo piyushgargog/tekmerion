@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Crossed } from "@/lib/crossed";
 import type { Report } from "@/lib/types";
+import Agents from "./agents";
 import Control from "./control";
 import Home from "./home";
 import Overlays from "./overlays";
@@ -17,6 +18,7 @@ export const TABS: { id: Tab; icon: IconName; label: string; title: string }[] =
   { id: "report", icon: "doc", label: "Report", title: "Report" },
   { id: "lines", icon: "bulb", label: "Lines", title: "Line strength" },
   { id: "sources", icon: "grid", label: "Sources", title: "Sources" },
+  { id: "agents", icon: "pulse", label: "Agents", title: "Agents" },
 ];
 
 // The mobile layout.
@@ -27,7 +29,7 @@ export default function Phone({ report, crossed, onCrossed, start }: {
   start: Tab;
 }) {
   const app = useSentry(report, crossed, onCrossed, start);
-  const { tab, setTab, source, setSource, line, setLine, mode, setMode, hit, change, toggle, openLine, openLive, setSheet } = app;
+  const { tab, setTab, source, setSource, line, setLine, mode, setMode, run, setRun, hit, change, toggle, openLine, openLive, setSheet } = app;
   const meta = TABS.find((t) => t.id === tab)!;
   const [welcome, setWelcome] = useState(start === "home");
 
@@ -45,7 +47,7 @@ export default function Phone({ report, crossed, onCrossed, start }: {
           <ThemeButton />
         </header>
         <div className="screen">
-          <Welcome app={app} onStart={() => enter("home")} />
+          <Welcome app={app} onStart={() => enter("home")} onAgents={() => enter("agents")} />
         </div>
         <Overlays app={app} />
       </section>
@@ -79,6 +81,7 @@ export default function Phone({ report, crossed, onCrossed, start }: {
         {tab === "report" && <ReadReport report={report} crossed={crossed} onToggle={toggle} />}
         {tab === "lines" && <Control report={report} crossed={crossed} line={line} onLine={setLine} onChange={change} mode={mode} onMode={setMode} />}
         {tab === "sources" && <Sources report={report} crossed={crossed} onToggle={toggle} onMore={(id) => setSheet({ kind: "source", id })} />}
+        {tab === "agents" && <Agents view={run} onView={setRun} />}
       </div>
 
       <nav className="dock" aria-label="Screens">
