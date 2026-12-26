@@ -9,11 +9,11 @@ use tekmerion_core as core;
 
 use crate::record::{Claim, Line, LinkedBy, Source, Verdict};
 use crate::run::{Run, State};
+use crate::writer::MAX_TEXT;
 use crate::{Error, Models, Tier, Transport, usable, write};
 
 // The most the record takes.
 const MAX_TITLE: usize = 500;
-const MAX_TEXT: usize = 5_000;
 
 /// Saves a finished run as a new report and returns its id. The record gives
 /// sources, claims and lines its own ids.
@@ -35,7 +35,10 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
     let mut sources = HashMap::new();
     for source in &run.sources {
         let new = core::NewSource {
-            title: cut(&source.title),
+            title: match cut(&source.title) {
+                blank if blank.is_empty() => "Untitled".into(),
+                title => title,
+            },
             ..core::NewSource::default()
         };
         let id = record
@@ -64,13 +67,15 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
     }
 
     let mut claims = HashMap::new();
-    // A claim too long for the record is left out, unless a line cites it. Then
-    // the record refuses the run, because the line would lose its proof.
+    // A claim that is blank or too long for the record is left out, unless a line
+    // cites it. Then the record refuses the run, because the line would lose its proof.
     let kept: Vec<_> = run
         .claims
         .iter()
         .filter(|c| {
-            let fits = c.text.chars().count() <= MAX_TEXT && c.quote.chars().count() <= MAX_TEXT;
+            let fits = !c.text.trim().is_empty()
+                && c.text.chars().count() <= MAX_TEXT
+                && c.quote.chars().count() <= MAX_TEXT;
             fits || run.lines.iter().any(|l| l.claims.contains(&c.id))
         })
         .collect();

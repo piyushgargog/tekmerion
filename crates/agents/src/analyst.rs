@@ -53,7 +53,7 @@ pub async fn link<T: Transport>(models: &Models<T>, lines: &mut [Line]) -> Resul
 
     let mut earlier = HashSet::new();
     for line in lines.iter_mut() {
-        if line.linked_by == LinkedBy::Agent && !line.dropped {
+        if line.linked_by == LinkedBy::Agent && !line.dropped && !line.unbacked {
             // A link to a dropped line is why this one needs checking, so it stays.
             let kept: Vec<String> = line
                 .rests_on
