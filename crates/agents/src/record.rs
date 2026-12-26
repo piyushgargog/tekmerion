@@ -1,0 +1,64 @@
+//! What the agents read and write.
+//!
+//! These are stand-ins until the claim record (#3) lands in `crates/core`.
+//! They follow the fields proposed there.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    pub id: String,
+    pub title: String,
+    pub retracted: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Claim {
+    pub id: String,
+    pub text: String,
+    /// Copied exactly from the source.
+    pub quote: String,
+    pub source_id: String,
+    /// Set by the Skeptic.
+    #[serde(default)]
+    pub review: Option<Review>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Supported,
+    NotSupported,
+    Unclear,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Review {
+    pub verdict: Verdict,
+    /// Source that said it first. `None` means origin unknown.
+    pub origin: Option<String>,
+    /// Claims in the record that disagree with this one.
+    pub disputed_by: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkedBy {
+    #[default]
+    Agent,
+    User,
+}
+
+/// One key line of the report.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Line {
+    pub id: String,
+    pub text: String,
+    /// Claims that back it.
+    pub claims: Vec<String>,
+    /// Other lines it rests on.
+    #[serde(default)]
+    pub rests_on: Vec<String>,
+    #[serde(default)]
+    pub linked_by: LinkedBy,
+}
