@@ -32,7 +32,8 @@ async fn ok(app: &Router, method: &str, path: &str, body: Value) -> Value {
     reply
 }
 
-/// A report with two sources, two claims and two lines. Returns its path.
+/// A report with two sources, two checked claims and two lines. Returns its
+/// path.
 async fn small(app: &Router) -> String {
     let new = json!({ "kind": "draft", "title": "My draft" });
     let report = ok(app, "POST", "/api/reports", new).await;
@@ -48,7 +49,9 @@ async fn small(app: &Router) -> String {
     }
     for source in ["s1", "s2"] {
         let claim = json!({ "source_id": source, "text": "t", "quote": "q" });
-        ok(app, "POST", &format!("{at}/claims"), claim).await;
+        let made = ok(app, "POST", &format!("{at}/claims"), claim).await;
+        let review = format!("{at}/claims/{}/review", made["id"].as_str().unwrap());
+        ok(app, "PUT", &review, json!({ "verdict": "supported" })).await;
     }
     let line = json!({ "text": "A.", "claims": ["c1", "c2"] });
     ok(app, "POST", &format!("{at}/lines"), line).await;
@@ -201,7 +204,7 @@ async fn bad_requests_change_nothing() {
             "POST",
             "/sources",
             json!({ "title": "x", "tittle": "y" }),
-            422,
+            400,
         ),
         (
             "PUT",
@@ -214,6 +217,37 @@ async fn bad_requests_change_nothing() {
             "/sources/s9/crossed-out",
             json!({ "crossed_out": true }),
             404,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "url": "https://" }),
+            400,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "url": format!("https://x.org/{}", "a".repeat(3000)) }),
+            400,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "authors": [""] }),
+            400,
+        ),
+        ("POST", "/sources", json!({ "title": "x", "year": -5 }), 400),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "doi": "10./" }),
+            400,
+        ),
+        (
+            "PUT",
+            "/sources/s1/notice",
+            json!({ "notice": "retracted", "date": "x".repeat(50) }),
+            400,
         ),
         // A line may rest only on an earlier one.
         (
@@ -238,7 +272,7 @@ async fn bad_requests_change_nothing() {
             "PUT",
             "/claims/c1/review",
             json!({ "verdict": "probably" }),
-            422,
+            400,
         ),
         (
             "PUT",
