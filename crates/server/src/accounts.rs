@@ -99,9 +99,7 @@ impl Store {
     /// Returns the secret for the cookie. Only its hash is saved, so the file
     /// alone doesn't let anyone in.
     pub fn start_session(&self, user: &User) -> Result<String> {
-        let mut bytes = [0u8; 32];
-        getrandom::fill(&mut bytes).map_err(|e| Error::Database(e.to_string()))?;
-        let secret = hex(&bytes);
+        let secret = secret_key()?;
         self.write(|tx| {
             tx.execute("DELETE FROM sessions WHERE expires_at <= unixepoch()", [])?;
             tx.execute(
@@ -141,6 +139,13 @@ impl Store {
             Ok(())
         })
     }
+}
+
+/// Too long to guess.
+pub(crate) fn secret_key() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| Error::Database(e.to_string()))?;
+    Ok(hex(&bytes))
 }
 
 fn tidy_email(email: &str) -> Result<String> {

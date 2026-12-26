@@ -6,6 +6,7 @@
 mod accounts;
 mod backup;
 mod jobs;
+mod news;
 mod store;
 
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use tekmerion_core::{
 pub use accounts::User;
 pub use backup::restore;
 pub use jobs::{Job, JobKind, JobState};
+pub use news::{Letter, LetterItem, News, Watched};
 pub use store::{Entry, Error, SavedRun, Store, Summary, Who};
 
 /// In bytes. Other requests stay at the usual 2 MB.

@@ -8,7 +8,7 @@ use agents::{
 };
 use search::{Discovery, Fetch, Researcher};
 use server::{Job, JobKind, JobState, Store, User, run as blocking};
-use tekmerion_core::{Kind, Problem};
+use tekmerion_core::{Kind, Notice, Problem};
 use tokio::sync::Semaphore;
 use tokio::task::AbortHandle;
 
@@ -70,6 +70,15 @@ impl<T: Transport + 'static, H: Fetch + 'static> Jobs<T, H> {
             slots: Semaphore::new(AT_ONCE),
             going: Mutex::default(),
         })
+    }
+
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// Asks Crossref about one paper again.
+    pub async fn check(&self, doi: &str) -> Notice {
+        self.team.search.check(doi).await
     }
 
     /// Carries on with what was going when the program stopped.

@@ -17,12 +17,13 @@ use tekmerion_core::{
 use crate::accounts::User;
 
 /// Run in order, each one once. To change the tables, add a step at the end.
-const STEPS: [&str; 5] = [
+const STEPS: [&str; 6] = [
     include_str!("schema.sql"),
     "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE reports ADD COLUMN saved_run TEXT;",
     include_str!("accounts.sql"),
     include_str!("jobs.sql"),
+    include_str!("news.sql"),
 ];
 
 #[derive(Debug)]
@@ -217,6 +218,7 @@ impl Store {
                 "line_claims",
                 "lines",
                 "claims",
+                "news",
                 "sources",
                 "log",
                 "jobs",
@@ -461,7 +463,7 @@ impl Store {
 }
 
 /// Something saved in its own row.
-trait Item {
+pub(crate) trait Item {
     fn id(&self) -> &str;
     fn save(&self, tx: &Transaction, report: &str) -> Result<()>;
 }
@@ -573,7 +575,7 @@ impl Item for Line {
     }
 }
 
-fn load(tx: &Transaction, id: &str) -> Result<Report> {
+pub(crate) fn load(tx: &Transaction, id: &str) -> Result<Report> {
     let mut report = tx
         .query_row(
             "SELECT kind, title, created_at, saved_run FROM reports WHERE id = ?1",
@@ -671,7 +673,7 @@ fn links(tx: &Transaction, id: &str, table: &str, column: &str) -> Result<Vec<(S
     Ok(pairs)
 }
 
-fn log(
+pub(crate) fn log(
     tx: &Transaction,
     report: &str,
     who: Who,
@@ -940,7 +942,7 @@ pub(crate) fn unword<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Res
     serde_json::from_value(Value::String(row.get(at)?)).map_err(|e| broken(at, e))
 }
 
-fn json<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
+pub(crate) fn json<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
     serde_json::from_str(&row.get::<_, String>(at)?).map_err(|e| broken(at, e))
 }
 

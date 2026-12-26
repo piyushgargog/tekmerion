@@ -37,6 +37,12 @@ impl<H: Fetch, T: Transport> Researcher<H, T> {
         }
     }
 
+    /// Asks Crossref about one DOI, in turn with the searches, so together they
+    /// stay under its limit.
+    pub async fn check(&self, doi: &str) -> Notice {
+        notice(self.crossref.check(&self.http, Some(doi)).await)
+    }
+
     /// What Crossref said about a source. `Source` only holds "retracted or not",
     /// so the screen needs this to show "not checked".
     pub fn status(&self, source_id: &str) -> Option<Status> {

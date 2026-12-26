@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 agents = { path = "../agents" }
 axum = "0.8.9"
+lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "rustls-platform-verifier", "smtp-transport", "tokio1-rustls"] }
 reqwest = { version = "0.13.5", features = ["json"] }
 search = { path = "../search" }
 serde = { version = "1.0.230", features = ["derive"] }
