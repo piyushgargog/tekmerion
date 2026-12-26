@@ -168,7 +168,7 @@ fn open(file: &Path, mood: Mood, limits: Limits) -> Program {
         writer: Tier::Lite,
         limits,
         private_ai: false,
-        alerts: Alerts::new(None),
+        alerts: Arc::new(Alerts::new(None)),
     };
     let jobs = Jobs::new(store.clone(), runs, setup);
     Program {

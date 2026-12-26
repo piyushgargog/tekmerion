@@ -1,19 +1,23 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use agents::{Http, Keys, Tier, setting};
-use app::{Alerts, Jobs, Limits, Setup, router};
+use app::{Alerts, Jobs, Limits, Setup, back_up_daily, router};
 use search::Web;
-use server::Store;
+use server::{Store, restore};
 use tokio::process::{Child, Command};
 
 type Failed = Box<dyn std::error::Error>;
 
 #[tokio::main]
 async fn main() -> Result<(), Failed> {
-    let web = match std::env::args().nth(1).as_deref() {
-        None => false,
-        Some("--web") => true,
-        Some(other) => return Err(format!("unknown option {other}. The only one is --web").into()),
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (web, backup) = match args[..] {
+        [] => (false, None),
+        ["--web"] => (true, None),
+        ["--restore", file] => (false, Some(PathBuf::from(file))),
+        _ => return Err("the options are --web, or --restore and a backup file".into()),
     };
     let var = |name: &str, or: &str| setting(name).unwrap_or_else(|| or.to_string());
     // Only this computer can reach it.
@@ -22,9 +26,22 @@ async fn main() -> Result<(), Failed> {
 
     let https = var("TEKMERION_HTTPS", "") == "1";
 
+    // First of all, because it fails if the program is running already.
+    let listener = tokio::net::TcpListener::bind(&address)
+        .await
+        .map_err(|e| format!("cannot use {address}: {e}"))?;
+    if let Some(backup) = backup {
+        let kept = restore(&backup, Path::new(&file))?;
+        println!("{file} is now the backup {}", backup.display());
+        if let Some(kept) = kept {
+            println!("What was there is in {}", kept.display());
+        }
+        return Ok(());
+    }
     // The backend goes first, because it makes the table for the runs.
     let store = Store::open(&file)?;
     let runs = agents::Store::open(&file)?;
+    let alerts = Arc::new(Alerts::new(setting("TEKMERION_ALERT_URL")));
     let usual = Limits::default();
     let setup = Setup {
         ai: Http::default(),
@@ -41,18 +58,18 @@ async fn main() -> Result<(), Failed> {
             day: var("TEKMERION_DAY_TOKENS", &usual.day.to_string()).parse()?,
         },
         private_ai: var("TEKMERION_PRIVATE_AI", "") == "1",
-        alerts: Alerts::new(setting("TEKMERION_ALERT_URL")),
+        alerts: alerts.clone(),
     };
     let jobs = Jobs::new(store.clone(), runs, setup);
-    let listener = tokio::net::TcpListener::bind(&address)
-        .await
-        .map_err(|e| format!("cannot use {address}: {e}"))?;
     println!("Backend: http://{address}, saving to {file}");
     // Only now, so a second copy of the program doesn't do the work twice.
     match jobs.recover()? {
         0 => {}
         left => println!("Carrying on with {left} unfinished runs"),
     }
+
+    let folder = PathBuf::from(var("TEKMERION_BACKUPS", "backups"));
+    tokio::spawn(back_up_daily(store.clone(), folder, alerts));
 
     let backend = axum::serve(listener, router(store, https, jobs)).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;

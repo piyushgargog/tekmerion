@@ -2,6 +2,7 @@
 //! README in this folder.
 
 mod alerts;
+mod daily;
 mod jobs;
 mod limits;
 
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use server::{Body, Job, Result, Store, User};
 
 pub use alerts::Alerts;
+pub use daily::back_up_daily;
 pub use jobs::{Jobs, Setup};
 pub use limits::Limits;
 

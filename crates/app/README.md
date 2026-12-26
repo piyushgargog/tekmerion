@@ -47,6 +47,21 @@ A paper that was found but not used stays in the report, with no claims. The rea
 - `TEKMERION_ALERT_URL` is a Slack or Discord webhook that hears about failures. The log and the alerts hold fixed words and a job's id, never a user's text or a key.
 - `TEKMERION_WRITER=flash` writes with the better model, which has 20 free requests a day.
 
+## Backups
+
+- Once a day the whole database is copied to `backups/tekmerion-<day>.db`, and checked. Seven are kept. A failure goes to the alerts.
+- They hold everyone's drafts, so only the user who runs the program can read them. Git ignores them.
+- **They are on the same disk.** Point `TEKMERION_BACKUPS` to another disk before real users come.
+- A deleted report stays in the backups for up to 7 days. The website must say so where a user deletes one.
+
+To put one back, stop the program and run this. What was there is kept under a new name.
+
+```sh
+cargo run -p app -- --restore backups/tekmerion-2026-12-26.db
+```
+
+A report that was deleted after that day comes back too, so delete it again.
+
 ## Private drafts
 
 The agents don't touch a report with `kind: draft` unless `TEKMERION_PRIVATE_AI=1`. Set that only when the Gemini key belongs to a project with billing turned on. `crates/server/README.md` says why. Even then, the words of a fallen line go to OpenAlex and arXiv as a search.
