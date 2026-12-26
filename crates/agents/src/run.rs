@@ -125,7 +125,14 @@ impl Run {
             return false;
         }
         self.lines.retain(|l| l.id != id);
+        // A line rests only on earlier ones, so one pass in order also finds the
+        // lines that rest on it through another.
+        let mut changed = vec![id.to_string()];
         for line in &mut self.lines {
+            if line.rests_on.iter().any(|other| changed.contains(other)) {
+                line.check_again = true;
+                changed.push(line.id.clone());
+            }
             line.rests_on.retain(|other| other != id);
         }
         let repairing = !self.repair.is_empty();

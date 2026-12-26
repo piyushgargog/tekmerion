@@ -182,3 +182,28 @@ async fn dropping_the_stuck_line_finishes_the_run() {
     assert_eq!(run.state, State::Done);
     assert!(run.repair.is_empty());
 }
+
+#[test]
+fn dropping_a_line_marks_the_lines_that_rested_on_it() {
+    let line = |id: &str, rests_on: &[&str]| Line {
+        id: id.into(),
+        rests_on: rests_on.iter().map(|l| l.to_string()).collect(),
+        ..Line::default()
+    };
+    let mut run = Run::new("r1", "q", vec!["p".into()]);
+    // c rests on b, which rests on a. d stands on its own.
+    run.lines = vec![
+        line("a", &[]),
+        line("b", &["a"]),
+        line("c", &["b"]),
+        line("d", &[]),
+    ];
+    run.state = State::Done;
+    assert!(run.drop_line("a"));
+    let marked: Vec<(&str, bool)> = run
+        .lines
+        .iter()
+        .map(|l| (l.id.as_str(), l.check_again))
+        .collect();
+    assert_eq!(marked, [("b", true), ("c", true), ("d", false)]);
+}

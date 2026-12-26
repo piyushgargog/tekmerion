@@ -288,3 +288,30 @@ async fn a_first_report_still_needs_a_citation_on_every_line() {
     let result = write(&models, Tier::Lite, "q", &claims, &[], &[], &[], &[]).await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn a_line_with_another_source_left_is_not_rewritten() {
+    // Nothing is queued for l1, so only l2 may be rewritten.
+    let team = Team {
+        models: models(vec![
+            json!({ "lines": [{ "id": "l2", "text": "new", "claims": ["b"] }] }),
+            json!({ "links": [] }),
+        ]),
+        search: NothingNew,
+        writer: Tier::Lite,
+    };
+    let mut run = Run::new("r", "q", vec!["p".into()]);
+    run.claims = vec![
+        claim("a", Verdict::Supported),
+        claim("b", Verdict::Supported),
+    ];
+    run.lines = vec![line("l1", &["a", "b"]), line("l2", &["a"])];
+    run.state = State::Done;
+    assert!(run.cross_out("s-a", &["l2".to_string()]));
+    advance(&mut run, &team, &Store::in_memory().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(run.state, State::Done);
+    assert_eq!(run.lines[0], line("l1", &["a", "b"]));
+    assert_eq!(run.lines[1].claims, ["b"]);
+}

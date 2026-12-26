@@ -128,6 +128,7 @@ fn accept(
         line.rests_on.clear();
         line.linked_by = LinkedBy::Agent;
         line.unbacked = false;
+        line.check_again = false;
     }
 
     if repair.is_empty() {
