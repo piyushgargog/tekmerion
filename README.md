@@ -23,6 +23,8 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
 
+To run the backend, install Rust and use `cargo run -p server`. Its routes are in `crates/server/README.md`. Once the website is in `main`, `cargo start` will run both.
+
 The rule that decides what falls is in `crates/core/src/judge.rs`. The prototype has its own, simpler copy in `prototype/report.js`.
 
 ## Where this is going

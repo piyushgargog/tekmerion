@@ -29,6 +29,10 @@ pub struct Report {
     /// The question, or a name for the draft.
     pub title: String,
     pub created_at: String,
+    /// Set when this was opened from a saved run, with the time it was saved.
+    /// Always show it, so nobody takes it for a live run.
+    #[serde(default)]
+    pub saved_run: Option<String>,
     pub sources: Vec<Source>,
     pub claims: Vec<Claim>,
     /// In reading order.
@@ -122,6 +126,7 @@ pub struct Line {
     /// A new wording to offer. `text` never changes by itself.
     pub suggestion: Option<Suggestion>,
     /// The user took this line out. It can be put back.
+    #[serde(default)]
     pub dropped: bool,
 }
 
@@ -199,10 +204,60 @@ impl Report {
             kind,
             title: text("title", title, MAX_TITLE)?,
             created_at: now.to_string(),
+            saved_run: None,
             sources: Vec::new(),
             claims: Vec::new(),
             lines: Vec::new(),
         })
+    }
+
+    /// Builds a report from a file again, one item at a time, so a file that
+    /// breaks a rule is refused.
+    pub fn rebuild(id: String, from: &Report, saved_at: &str) -> Result<Self, Problem> {
+        let mut new = Self::new(id, from.kind, &from.title, &from.created_at)?;
+        new.saved_run = Some(saved_at.to_string());
+        for s in &from.sources {
+            let made = new.add_source(NewSource {
+                title: s.title.clone(),
+                authors: s.authors.clone(),
+                year: s.year,
+                doi: s.doi.clone(),
+                url: s.url.clone(),
+            })?;
+            new.set_notice(&made.id, s.notice, s.notice_date.clone())?;
+            new.cross_out(&made.id, s.crossed_out)?;
+        }
+        for s in &from.sources {
+            new.set_includes(&s.id, s.includes.clone())?;
+        }
+        for c in &from.claims {
+            let claim = NewClaim {
+                source_id: c.source_id.clone(),
+                text: c.text.clone(),
+                quote: c.quote.clone(),
+            };
+            new.add_claim(claim, &c.found_at)?;
+        }
+        for c in &from.claims {
+            if let Some(review) = &c.review {
+                new.set_review(&c.id, review.clone())?;
+            }
+        }
+        for l in &from.lines {
+            let line = NewLine {
+                text: l.text.clone(),
+                claims: l.claims.clone(),
+                rests_on: l.rests_on.clone(),
+            };
+            let made = new.add_line(line, l.linked_by)?;
+            new.suggest(&made.id, l.suggestion.clone())?;
+            new.drop_line(&made.id, l.dropped)?;
+        }
+        // Anything the rules would have written differently was not ours.
+        if (&new.sources, &new.claims, &new.lines) != (&from.sources, &from.claims, &from.lines) {
+            return invalid("this file was changed after it was saved");
+        }
+        Ok(new)
     }
 
     pub fn add_source(&mut self, new: NewSource) -> Result<Source, Problem> {
