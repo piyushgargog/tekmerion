@@ -8,12 +8,15 @@ use server::{Store as Record, Who};
 use tekmerion_core as core;
 
 use crate::record::{Claim, Line, LinkedBy, Source, Verdict};
-use crate::run::Run;
+use crate::run::{Run, State};
 use crate::{Error, Models, Tier, Transport, usable, write};
 
 /// Saves a finished run as a new report and returns its id. The record gives
 /// sources, claims and lines its own ids.
 pub fn publish(run: &Run, record: &Record) -> Result<String, Error> {
+    if run.state != State::Done {
+        return Err(Error::Store("only a finished run can be published".into()));
+    }
     // A run the record would refuse must not leave half a report behind.
     copy(run, &Record::in_memory().map_err(failed)?)?;
     copy(run, record)
@@ -109,13 +112,19 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
             LinkedBy::Agent => Who::Agent("Analyst"),
         };
         let id = record.add_line(&report, new, who).map_err(failed)?.id;
+        // Saved first and then dropped, so the lines under it keep their link.
+        if line.dropped {
+            record
+                .drop_line(&report, &id, true, Who::User)
+                .map_err(failed)?;
+        }
         lines.insert(line.id.as_str(), id);
     }
     Ok(report)
 }
 
-/// For each line that has fallen and has no suggestion yet, asks the Writer for
-/// new wording from the saved claims that still hold. Returns how many
+/// For each fallen line with no suggestion that can be offered, asks the Writer
+/// for new wording from the saved claims that still hold. Returns how many
 /// suggestions were saved.
 pub async fn suggest_repairs<T: Transport>(
     models: &Models<T>,
@@ -127,9 +136,8 @@ pub async fn suggest_repairs<T: Transport>(
     let fallen: Vec<String> = report
         .judge()
         .into_iter()
-        .zip(&report.lines)
-        .filter(|(now, line)| now.state == core::State::Falls && line.suggestion.is_none())
-        .map(|(now, _)| now.line)
+        .filter(|now| now.state == core::State::Falls && !now.offer_suggestion)
+        .map(|now| now.line)
         .collect();
 
     let sources: Vec<Source> = report
@@ -156,10 +164,12 @@ pub async fn suggest_repairs<T: Transport>(
             quote: c.quote.clone(),
             source_id: c.source_id.clone(),
             review: c.review.as_ref().map(|r| crate::record::Review {
+                // A claim the cross-out rule will not accept is not one to
+                // write from. It stays in the list so disputes are still seen.
                 verdict: match r.verdict {
-                    core::Verdict::Supported => Verdict::Supported,
+                    core::Verdict::Supported if report.holds(&c.id) => Verdict::Supported,
                     core::Verdict::NotSupported => Verdict::NotSupported,
-                    core::Verdict::Unclear | core::Verdict::CouldNotOpen => Verdict::Unclear,
+                    _ => Verdict::Unclear,
                 },
                 origin: r.origin.clone(),
                 disputed_by: r.disputed_by.clone(),

@@ -160,3 +160,79 @@ async fn nothing_left_to_write_from_means_no_request() {
     let saved = suggest_repairs(&models(Vec::new()), Tier::Lite, &record, &id).await;
     assert_eq!(saved.unwrap(), 0);
 }
+
+fn three() -> Run {
+    let mut run = finished();
+    run.sources.push(Source {
+        id: "doi-c".into(),
+        title: "c".into(),
+        retracted: false,
+    });
+    run.claims.push(claim("z", "doi-c"));
+    run
+}
+
+/// The suggestion's own source is crossed out later, so the line gets a new one.
+#[tokio::test]
+async fn a_suggestion_that_fell_too_is_replaced() {
+    let record = Record::in_memory().unwrap();
+    let id = publish(&three(), &record).unwrap();
+    record.cross_out(&id, "s1", true, Who::User).unwrap();
+    let m = models(vec![
+        json!({ "lines": [{ "id": "l1", "text": "from b", "claims": ["c2"] }] }),
+        json!({ "lines": [{ "id": "l1", "text": "from c", "claims": ["c3"] },
+                          { "id": "l3", "text": "from c", "claims": ["c3"] },
+                          { "id": "l2", "text": "from c", "claims": ["c3"] }] }),
+    ]);
+    assert_eq!(
+        suggest_repairs(&m, Tier::Lite, &record, &id).await.unwrap(),
+        1
+    );
+    record.cross_out(&id, "s2", true, Who::User).unwrap();
+    suggest_repairs(&m, Tier::Lite, &record, &id).await.unwrap();
+    let r = record.get(&id).unwrap();
+    assert!(
+        r.judge()[0].offer_suggestion,
+        "l1 still has: {:?}",
+        r.lines[0].suggestion
+    );
+}
+
+/// Source b already counts source a, so it must not repair a line that lost a.
+#[tokio::test]
+async fn a_suggestion_does_not_rest_on_a_source_that_counted_the_bad_one() {
+    let record = Record::in_memory().unwrap();
+    let id = publish(&three(), &record).unwrap();
+    record
+        .set_includes(&id, "s2", vec!["s1".into()], Who::User)
+        .unwrap();
+    record.cross_out(&id, "s1", true, Who::User).unwrap();
+    let m = models(vec![
+        json!({ "lines": [{ "id": "l1", "text": "from b", "claims": ["c2"] }] }),
+    ]);
+    // The reply above cites a claim the Writer was not given, so it is refused.
+    let _ = suggest_repairs(&m, Tier::Lite, &record, &id).await;
+    let r = record.get(&id).unwrap();
+    assert!(
+        r.lines[0].suggestion.is_none() || r.judge()[0].offer_suggestion,
+        "saved but never offered"
+    );
+}
+
+#[test]
+fn a_line_under_a_dropped_one_does_not_stand() {
+    let mut run = finished();
+    assert!(run.drop_line("first"));
+    let record = Record::in_memory().unwrap();
+    let id = publish(&run, &record).unwrap();
+    assert_eq!(
+        states(&record, &id),
+        [State::Dropped, State::CheckAgain, State::Stands]
+    );
+}
+
+#[test]
+fn an_unfinished_run_is_not_published() {
+    let run = Run::new("r", "q", vec!["p".into()]);
+    assert!(publish(&run, &Record::in_memory().unwrap()).is_err());
+}
