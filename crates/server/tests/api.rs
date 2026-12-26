@@ -6,7 +6,9 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use server::{SavedRun, Store, Who, app};
-use tekmerion_core::{Kind, Links, NewClaim, NewLine, NewSource, Report};
+use tekmerion_core::{
+    Kind, Links, NewClaim, NewLine, NewSource, Notice, Report, Review, Suggestion, Verdict,
+};
 use tower::ServiceExt;
 
 const EXAMPLE: &str = include_str!("../../core/example-report.json");
@@ -492,6 +494,16 @@ async fn a_saved_run_opens_on_another_computer_and_replays() {
     )
     .await;
     assert_eq!(first["sources"], json!([]));
+    // A replay never looks like a live run, or like another report.
+    assert_eq!(first["saved_run"], file["saved_at"]);
+    assert_eq!(first["id"], opened["id"]);
+    for wrong in ["99999999", "-1"] {
+        let path = format!("{copy}?at={wrong}");
+        assert_eq!(send(&there, "GET", &path, Value::Null).await.0, 404);
+    }
+    let (status, reply) = send(&there, "GET", &format!("{copy}?at=abc"), Value::Null).await;
+    assert_eq!(status, 400);
+    assert!(reply["error"].is_string(), "{reply}");
     assert_eq!(
         send(&there, "GET", &format!("{copy}?at=1"), Value::Null)
             .await
@@ -556,4 +568,146 @@ fn a_step_that_changes_nothing_is_kept_in_the_run() {
         "Searched arXiv: 0 papers"
     );
     assert!(store.note("nope", Who::User, "x").is_err());
+}
+
+/// Every action once, so every kind of row is in the log.
+fn full_run() -> SavedRun {
+    let store = Store::in_memory().unwrap();
+    let (user, agent) = (Who::User, Who::Agent("Analyst"));
+    let id = store.create(Kind::Question, "q", user).unwrap().id;
+    for n in 1..=2 {
+        let source = NewSource {
+            title: format!("Paper {n}"),
+            authors: vec!["A. Author".into()],
+            year: Some(2020),
+            doi: Some(format!("10.1000/{n}")),
+            url: Some(format!("https://example.org/{n}")),
+        };
+        store.add_source(&id, source, agent).unwrap();
+        let claim = NewClaim {
+            source_id: format!("s{n}"),
+            text: "t".into(),
+            quote: "q".into(),
+        };
+        store.add_claim(&id, claim, agent).unwrap();
+    }
+    let date = Some("2024-01-01".to_string());
+    store
+        .set_notice(&id, "s1", Notice::Corrected, date, agent)
+        .unwrap();
+    store
+        .set_includes(&id, "s2", vec!["s1".into()], agent)
+        .unwrap();
+    let review = Review {
+        verdict: Verdict::Supported,
+        origin: Some("s1".into()),
+        disputed_by: vec!["c1".into()],
+    };
+    store.set_review(&id, "c2", review, agent).unwrap();
+    for rests_on in [vec![], vec!["l1".to_string()]] {
+        let line = NewLine {
+            text: "x".into(),
+            claims: vec!["c1".into()],
+            rests_on,
+        };
+        store.add_line(&id, line, agent).unwrap();
+    }
+    let links = Links {
+        claims: vec!["c2".into()],
+        rests_on: vec!["l1".into()],
+    };
+    store.set_links(&id, "l2", links, user).unwrap();
+    let new = Suggestion {
+        text: "y".into(),
+        claims: vec!["c2".into()],
+    };
+    store.suggest(&id, "l1", Some(new), agent).unwrap();
+    for on in [true, false] {
+        store.cross_out(&id, "s1", on, user).unwrap();
+        store.drop_line(&id, "l1", on, user).unwrap();
+    }
+    store.note(&id, agent, "Searched arXiv: 0 papers").unwrap();
+    store.save_run(&id).unwrap()
+}
+
+/// The place of every single value in `v`, and of every list.
+fn places(v: &Value, at: String, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            for (key, inner) in o {
+                places(inner, format!("{at}/{key}"), out);
+            }
+        }
+        Value::Array(list) => {
+            out.push(at.clone());
+            for (n, inner) in list.iter().enumerate() {
+                places(inner, format!("{at}/{n}"), out);
+            }
+        }
+        _ => out.push(at),
+    }
+}
+
+#[test]
+fn a_file_with_any_one_value_changed_is_refused() {
+    let store = Store::in_memory().unwrap();
+    // Opened and saved once more, so that row is in the log too.
+    let first = store.open_run(&full_run(), Who::User).unwrap();
+    let run = store.save_run(&first.id).unwrap();
+    store.open_run(&run, Who::User).unwrap();
+
+    let file = serde_json::to_value(&run).unwrap();
+    let mut all = Vec::new();
+    places(&file, String::new(), &mut all);
+    let mut opened = Vec::new();
+    for place in all {
+        let mut bad = file.clone();
+        let value = bad.pointer_mut(&place).unwrap();
+        *value = match &*value {
+            Value::Null => json!("x"),
+            Value::Bool(b) => json!(!b),
+            Value::Number(n) => json!(n.as_i64().unwrap() + 1000),
+            Value::String(s) => json!(format!("{s}x")),
+            Value::Array(list) if list.is_empty() => json!(["x"]),
+            _ => json!([]),
+        };
+        // A file that is not even the right shape is refused before this.
+        if let Ok(bad) = serde_json::from_value::<SavedRun>(bad)
+            && store.open_run(&bad, Who::User).is_ok()
+        {
+            opened.push(place);
+        }
+    }
+    // A name, and the words of a note, are only what the file says. Nothing in
+    // it could show that they were changed.
+    let step = run.log.iter().position(|e| e.action == "step").unwrap();
+    opened.retain(|p| !p.ends_with("/who") && *p != format!("/log/{step}/detail"));
+    // The last row's number can go up without breaking the order.
+    opened.retain(|p| *p != format!("/log/{}/n", run.log.len() - 1));
+    // The first links of l2 are replaced as a whole later on, so other links
+    // there are just as possible.
+    let line = run.log.iter().rposition(|e| e.action == "line_added");
+    let line = format!("/log/{}/detail", line.unwrap());
+    opened.retain(|p| *p != format!("{line}/claims") && *p != format!("{line}/rests_on"));
+    assert_eq!(opened, Vec::<String>::new());
+
+    for bad in [
+        json!(""),
+        json!("not-a-date"),
+        json!("2026-02-31T00:00:00Z"),
+        json!("2026-01-01T00:00:00Z".to_string() + &"x".repeat(10_000)),
+    ] {
+        let mut copy = file.clone();
+        copy["saved_at"] = bad;
+        let copy: SavedRun = serde_json::from_value(copy).unwrap();
+        assert!(store.open_run(&copy, Who::User).is_err());
+    }
+    // An agent can't have changed links the user set.
+    let mut agent = run.clone();
+    let row = agent.log.iter_mut().find(|e| e.action == "links_set");
+    row.unwrap().who = "Analyst".into();
+    assert!(store.open_run(&agent, Who::User).is_err());
+    let mut twice = run.clone();
+    twice.log.insert(1, twice.log[0].clone());
+    assert!(store.open_run(&twice, Who::User).is_err());
 }
