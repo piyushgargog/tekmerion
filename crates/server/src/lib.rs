@@ -1,0 +1,248 @@
+//! The claim record over HTTP. See the README in this folder for the routes.
+//!
+//! Agents run in the same program and use [`Store`] directly, with their name.
+//! Whatever comes in over HTTP is logged as the user.
+
+mod store;
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequest, Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tekmerion_core::{
+    Claim, Kind, Line, Links, NewClaim, NewLine, NewSource, Notice, Problem, Report, Review,
+    Source, Standing, Suggestion,
+};
+
+pub use store::{Entry, Error, Store, Summary, Who};
+
+pub fn app(store: Store) -> Router {
+    let report = Router::new()
+        .route("/", get(get_report))
+        .route("/log", get(get_log))
+        .route("/standing", get(get_standing))
+        .route("/sources", post(add_source))
+        .route("/sources/{item}/notice", put(set_notice))
+        .route("/sources/{item}/includes", put(set_includes))
+        .route("/sources/{item}/crossed-out", put(cross_out))
+        .route("/claims", post(add_claim))
+        .route("/claims/{item}/review", put(set_review))
+        .route("/lines", post(add_line))
+        .route("/lines/{item}/links", put(set_links))
+        .route("/lines/{item}/suggestion", put(suggest))
+        .route("/lines/{item}/dropped", put(drop_line));
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/api/reports", get(list_reports).post(create_report))
+        .nest("/api/reports/{report}", report)
+        .with_state(store)
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Error::Problem(p @ Problem::NotFound(_)) => (StatusCode::NOT_FOUND, p.to_string()),
+            Error::Problem(p @ Problem::Invalid(_)) => (StatusCode::BAD_REQUEST, p.to_string()),
+            Error::Database(m) => {
+                // The details are for us, not for the caller.
+                eprintln!("database error: {m}");
+                let message = "something went wrong on our side".to_string();
+                (StatusCode::INTERNAL_SERVER_ERROR, message)
+            }
+        };
+        (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+
+/// A JSON body. A bad one gets the same kind of error as everything else.
+struct Body<T>(T);
+
+impl<S: Send + Sync, T> FromRequest<S> for Body<T>
+where
+    Json<T>: FromRequest<S, Rejection = JsonRejection>,
+{
+    type Rejection = Response;
+
+    async fn from_request(
+        request: axum::extract::Request,
+        state: &S,
+    ) -> std::result::Result<Self, Response> {
+        match Json::<T>::from_request(request, state).await {
+            Ok(Json(body)) => Ok(Self(body)),
+            Err(e) => Err((e.status(), Json(json!({ "error": e.body_text() }))).into_response()),
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+type Made<T> = Result<(StatusCode, Json<T>)>;
+
+/// SQLite blocks, so it runs away from the threads that answer requests.
+async fn run<T: Send + 'static>(
+    store: Store,
+    work: impl FnOnce(Store) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(move || work(store))
+        .await
+        .map_err(|e| Error::Database(e.to_string()))?
+}
+
+async fn make<T: Serialize + Send + 'static>(
+    store: Store,
+    work: impl FnOnce(Store) -> Result<T> + Send + 'static,
+) -> Made<T> {
+    Ok((StatusCode::CREATED, Json(run(store, work).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewReport {
+    kind: Kind,
+    title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetNotice {
+    notice: Notice,
+    date: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetIncludes {
+    includes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CrossOut {
+    crossed_out: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DropLine {
+    dropped: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetSuggestion {
+    /// `null` takes the suggestion away.
+    suggestion: Option<Suggestion>,
+}
+
+async fn list_reports(State(s): State<Store>) -> Result<Json<Vec<Summary>>> {
+    Ok(Json(run(s, |s| s.list()).await?))
+}
+
+async fn create_report(State(s): State<Store>, Body(new): Body<NewReport>) -> Made<Report> {
+    make(s, move |s| s.create(new.kind, &new.title, Who::User)).await
+}
+
+async fn get_report(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Report>> {
+    Ok(Json(run(s, move |s| s.get(&id)).await?))
+}
+
+async fn get_log(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Vec<Entry>>> {
+    Ok(Json(run(s, move |s| s.log(&id)).await?))
+}
+
+async fn get_standing(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<Standing>>> {
+    Ok(Json(run(s, move |s| Ok(s.get(&id)?.judge())).await?))
+}
+
+async fn drop_line(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<DropLine>,
+) -> Result<Json<Line>> {
+    let work = move |s: Store| s.drop_line(&id, &item, b.dropped, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn add_source(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+    Body(new): Body<NewSource>,
+) -> Made<Source> {
+    make(s, move |s| s.add_source(&id, new, Who::User)).await
+}
+
+async fn set_notice(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<SetNotice>,
+) -> Result<Json<Source>> {
+    let work = move |s: Store| s.set_notice(&id, &item, b.notice, b.date, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn set_includes(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<SetIncludes>,
+) -> Result<Json<Source>> {
+    let work = move |s: Store| s.set_includes(&id, &item, b.includes, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn cross_out(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<CrossOut>,
+) -> Result<Json<Source>> {
+    let work = move |s: Store| s.cross_out(&id, &item, b.crossed_out, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn add_claim(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+    Body(new): Body<NewClaim>,
+) -> Made<Claim> {
+    make(s, move |s| s.add_claim(&id, new, Who::User)).await
+}
+
+async fn set_review(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(review): Body<Review>,
+) -> Result<Json<Claim>> {
+    let work = move |s: Store| s.set_review(&id, &item, review, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn add_line(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+    Body(new): Body<NewLine>,
+) -> Made<Line> {
+    make(s, move |s| s.add_line(&id, new, Who::User)).await
+}
+
+async fn set_links(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(links): Body<Links>,
+) -> Result<Json<Line>> {
+    let work = move |s: Store| s.set_links(&id, &item, links, Who::User);
+    Ok(Json(run(s, work).await?))
+}
+
+async fn suggest(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<SetSuggestion>,
+) -> Result<Json<Line>> {
+    let work = move |s: Store| s.suggest(&id, &item, b.suggestion, Who::User);
+    Ok(Json(run(s, work).await?))
+}

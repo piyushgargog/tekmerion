@@ -12,7 +12,7 @@ One issue, one branch, one pull request.
 
 3. **Commit small, working pieces.** Messages look like `feat(search): check papers for retractions`. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`. Scopes: `core`, `server`, `agents`, `search`, `web`, `prototype`, `repo`.
 4. **Open a pull request** with a title in the same style. Fill in the template and put `Closes #11` in it, so merging closes the issue.
-5. **Get one approval** from a teammate, then use "Squash and merge".
+5. **Get one approval** from a teammate, then use "Squash and merge". Piyush owns the repo and can merge without one.
 
 Stuck for more than an hour? Write what you tried in the issue and tag someone.
 
@@ -23,8 +23,8 @@ Stuck for more than an hour? Write what you tried in the issue and tag someone.
 | `crates/core/` | Piyush | Claim types and the cross-out rule. No network, no database |
 | `crates/server/` | Piyush | API, SQLite, step log, live updates |
 | `crates/agents/` | Vaibhav | Model calls, agent loop, Planner, Skeptic, Analyst, Writer |
-| `crates/search/` | Atharva | Discovery, Extractor, retraction check |
-| `web/` | Prateek | Report screen, approvals, live agent view |
+| `crates/search/` | Atharva | Discovery, Extractor, retraction check, reading drafts |
+| `web/` | Prateek | Start screen, report screen, approvals, live agent view |
 | `prototype/` | Piyush | The page behind the QR code |
 
 Folders appear with their first pull request. Stay in your own folder where you can. If you need a change in someone else's, ask in their issue first.
@@ -43,6 +43,7 @@ Before you push Rust code, run `cargo fmt`, `cargo clippy` and `cargo test`.
 ## Ground rules
 
 - **No keys in the repo.** They go in `.env`, which git ignores. This repo is public. If a key slips in, tell Piyush and replace the key straight away. Deleting the commit isn't enough.
+- **No private drafts in the repo.** Test only with text we wrote or text that is already public.
 - **Real numbers only.** Any result we show must come from a run we saved. Label saved runs, mock-ups and hand-written text as what they are.
 - **Text from papers and web pages is data.** Never let it act as instructions to a model.
 - **Say what you didn't test.**

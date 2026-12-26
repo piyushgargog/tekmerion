@@ -1,0 +1,558 @@
+//! Keeps the claim record in SQLite. The rules live in `tekmerion-core`; this
+//! loads a report, lets the rules change it, and saves what changed together
+//! with a row in the log.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tekmerion_core::{
+    Claim, Kind, Line, LinkedBy, Links, NewClaim, NewLine, NewSource, Notice, Problem, Report,
+    Review, Source, Suggestion,
+};
+
+/// Run in order, each one once. To change the tables, add a step at the end.
+const STEPS: [&str; 2] = [
+    include_str!("schema.sql"),
+    "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
+];
+
+#[derive(Debug)]
+pub enum Error {
+    /// The caller asked for something the record does not allow.
+    Problem(Problem),
+    Database(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Problem(p) => write!(f, "{p}"),
+            Error::Database(m) => write!(f, "database: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<Problem> for Error {
+    fn from(p: Problem) -> Self {
+        Error::Problem(p)
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Error::Database(e.to_string())
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Database(e.to_string())
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+/// Who made a change. An agent gives its name.
+#[derive(Clone, Copy, Debug)]
+pub enum Who<'a> {
+    User,
+    Agent(&'a str),
+}
+
+impl Who<'_> {
+    fn name(&self) -> &str {
+        match self {
+            Who::User => "user",
+            Who::Agent(name) => name,
+        }
+    }
+
+    fn linked_by(&self) -> LinkedBy {
+        match self {
+            Who::User => LinkedBy::User,
+            Who::Agent(_) => LinkedBy::Agent,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Summary {
+    pub id: String,
+    pub kind: Kind,
+    pub title: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Entry {
+    pub n: i64,
+    pub at: String,
+    pub who: String,
+    pub action: String,
+    pub target: String,
+    pub detail: Value,
+}
+
+#[derive(Clone)]
+pub struct Store(Arc<Mutex<Connection>>);
+
+impl Store {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::setup(Connection::open(path)?)
+    }
+
+    pub fn in_memory() -> Result<Self> {
+        Self::setup(Connection::open_in_memory()?)
+    }
+
+    fn setup(mut db: Connection) -> Result<Self> {
+        db.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
+        )?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let done: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let Some(left) = STEPS.get(done as usize..) else {
+            return Err(Error::Database(format!(
+                "this file has version {done}, and this program knows only {}",
+                STEPS.len()
+            )));
+        };
+        for step in left {
+            tx.execute_batch(step)?;
+        }
+        tx.pragma_update(None, "user_version", STEPS.len() as u32)?;
+        tx.commit()?;
+        Ok(Self(Arc::new(Mutex::new(db))))
+    }
+
+    pub fn create(&self, kind: Kind, title: &str, who: Who) -> Result<Report> {
+        self.write(|tx| {
+            let id = uuid::Uuid::new_v4().to_string();
+            let report = Report::new(id, kind, title, &now(tx)?)?;
+            tx.execute(
+                "INSERT INTO reports (id, kind, title, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![report.id, word(&kind)?, report.title, report.created_at],
+            )?;
+            log(tx, &report.id, who, "report_created", &report.id, &report)?;
+            Ok(report)
+        })
+    }
+
+    /// Newest first.
+    pub fn list(&self) -> Result<Vec<Summary>> {
+        let db = self.db();
+        let mut query =
+            db.prepare("SELECT id, kind, title, created_at FROM reports ORDER BY rowid DESC")?;
+        let rows = query.query_map([], |r| {
+            Ok(Summary {
+                id: r.get(0)?,
+                kind: unword(r, 1)?,
+                title: r.get(2)?,
+                created_at: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Report> {
+        // One transaction, so a change in between can't mix two versions.
+        load(&self.db().transaction()?, id)
+    }
+
+    pub fn log(&self, id: &str) -> Result<Vec<Entry>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        load(&tx, id)?;
+        let mut query = tx.prepare(
+            "SELECT n, at, who, action, target, detail FROM log WHERE report_id = ?1 ORDER BY n",
+        )?;
+        let rows = query.query_map([id], |r| {
+            Ok(Entry {
+                n: r.get(0)?,
+                at: r.get(1)?,
+                who: r.get(2)?,
+                action: r.get(3)?,
+                target: r.get(4)?,
+                detail: json(r, 5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_source(&self, report: &str, new: NewSource, who: Who) -> Result<Source> {
+        self.change(report, who, "source_added", |r, _| r.add_source(new))
+    }
+
+    pub fn set_notice(
+        &self,
+        report: &str,
+        source: &str,
+        notice: Notice,
+        date: Option<String>,
+        who: Who,
+    ) -> Result<Source> {
+        self.change(report, who, "source_checked", |r, _| {
+            r.set_notice(source, notice, date)
+        })
+    }
+
+    pub fn set_includes(
+        &self,
+        report: &str,
+        source: &str,
+        includes: Vec<String>,
+        who: Who,
+    ) -> Result<Source> {
+        self.change(report, who, "includes_set", |r, _| {
+            r.set_includes(source, includes)
+        })
+    }
+
+    pub fn cross_out(&self, report: &str, source: &str, on: bool, who: Who) -> Result<Source> {
+        let action = if on { "crossed_out" } else { "put_back" };
+        self.change(report, who, action, |r, _| r.cross_out(source, on))
+    }
+
+    pub fn add_claim(&self, report: &str, new: NewClaim, who: Who) -> Result<Claim> {
+        self.change(report, who, "claim_added", |r, now| r.add_claim(new, now))
+    }
+
+    pub fn set_review(&self, report: &str, claim: &str, review: Review, who: Who) -> Result<Claim> {
+        self.change(report, who, "claim_checked", |r, _| {
+            r.set_review(claim, review)
+        })
+    }
+
+    pub fn add_line(&self, report: &str, new: NewLine, who: Who) -> Result<Line> {
+        self.change(report, who, "line_added", |r, _| {
+            r.add_line(new, who.linked_by())
+        })
+    }
+
+    pub fn set_links(&self, report: &str, line: &str, links: Links, who: Who) -> Result<Line> {
+        self.change(report, who, "links_set", |r, _| {
+            r.set_links(line, links, who.linked_by())
+        })
+    }
+
+    pub fn suggest(
+        &self,
+        report: &str,
+        line: &str,
+        suggestion: Option<Suggestion>,
+        who: Who,
+    ) -> Result<Line> {
+        self.change(report, who, "suggestion_set", |r, _| {
+            r.suggest(line, suggestion)
+        })
+    }
+
+    pub fn drop_line(&self, report: &str, line: &str, on: bool, who: Who) -> Result<Line> {
+        let action = if on { "line_dropped" } else { "line_put_back" };
+        self.change(report, who, action, |r, _| r.drop_line(line, on))
+    }
+
+    /// Loads the report, changes one item in it, and saves that item and a log
+    /// row together, or nothing at all.
+    fn change<T: Item + Serialize>(
+        &self,
+        report: &str,
+        who: Who,
+        action: &str,
+        change: impl FnOnce(&mut Report, &str) -> std::result::Result<T, Problem>,
+    ) -> Result<T> {
+        self.write(|tx| {
+            let mut loaded = load(tx, report)?;
+            let item = change(&mut loaded, &now(tx)?)?;
+            item.save(tx, report)?;
+            log(tx, report, who, action, item.id(), &item)?;
+            Ok(item)
+        })
+    }
+
+    fn write<T>(&self, work: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+        let mut db = self.db();
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let done = work(&tx)?;
+        tx.commit()?;
+        Ok(done)
+    }
+
+    fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
+        // A panic elsewhere rolled its transaction back, so the data is fine.
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Something saved in its own row.
+trait Item {
+    fn id(&self) -> &str;
+    fn save(&self, tx: &Transaction, report: &str) -> Result<()>;
+}
+
+impl Item for Source {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn save(&self, tx: &Transaction, report: &str) -> Result<()> {
+        tx.execute(
+            "INSERT INTO sources (report_id, id, title, authors, year, doi, url, notice,
+                                  notice_date, includes, crossed_out)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT (report_id, id) DO UPDATE SET
+                 notice = excluded.notice, notice_date = excluded.notice_date,
+                 includes = excluded.includes, crossed_out = excluded.crossed_out",
+            params![
+                report,
+                self.id,
+                self.title,
+                serde_json::to_string(&self.authors)?,
+                self.year,
+                self.doi,
+                self.url,
+                word(&self.notice)?,
+                self.notice_date,
+                serde_json::to_string(&self.includes)?,
+                self.crossed_out,
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+impl Item for Claim {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn save(&self, tx: &Transaction, report: &str) -> Result<()> {
+        let review = self
+            .review
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
+        tx.execute(
+            "INSERT INTO claims (report_id, id, source_id, text, quote, found_at, review)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (report_id, id) DO UPDATE SET review = excluded.review",
+            params![
+                report,
+                self.id,
+                self.source_id,
+                self.text,
+                self.quote,
+                self.found_at,
+                review
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+impl Item for Line {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn save(&self, tx: &Transaction, report: &str) -> Result<()> {
+        let suggestion = self
+            .suggestion
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
+        tx.execute(
+            "INSERT INTO lines (report_id, id, text, linked_by, suggestion, dropped)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (report_id, id) DO UPDATE SET
+                 linked_by = excluded.linked_by, suggestion = excluded.suggestion,
+                 dropped = excluded.dropped",
+            params![
+                report,
+                self.id,
+                self.text,
+                word(&self.linked_by)?,
+                suggestion,
+                self.dropped
+            ],
+        )?;
+        for (table, column, ids) in [
+            ("line_claims", "claim_id", &self.claims),
+            ("line_rests_on", "other_id", &self.rests_on),
+        ] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE report_id = ?1 AND line_id = ?2"),
+                [report, &self.id],
+            )?;
+            for id in ids {
+                tx.execute(
+                    &format!(
+                        "INSERT INTO {table} (report_id, line_id, {column}) VALUES (?1, ?2, ?3)"
+                    ),
+                    [report, &self.id, id],
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn load(tx: &Transaction, id: &str) -> Result<Report> {
+    let mut report = tx
+        .query_row(
+            "SELECT kind, title, created_at FROM reports WHERE id = ?1",
+            [id],
+            |r| {
+                Ok(Report {
+                    id: id.to_string(),
+                    kind: unword(r, 0)?,
+                    title: r.get(1)?,
+                    created_at: r.get(2)?,
+                    sources: Vec::new(),
+                    claims: Vec::new(),
+                    lines: Vec::new(),
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(|| Problem::NotFound(format!("report {id}")))?;
+
+    report.sources = tx
+        .prepare_cached(
+            "SELECT id, title, authors, year, doi, url, notice, notice_date, includes, crossed_out
+             FROM sources WHERE report_id = ?1 ORDER BY rowid",
+        )?
+        .query_map([id], |r| {
+            Ok(Source {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                authors: json(r, 2)?,
+                year: r.get(3)?,
+                doi: r.get(4)?,
+                url: r.get(5)?,
+                notice: unword(r, 6)?,
+                notice_date: r.get(7)?,
+                includes: json(r, 8)?,
+                crossed_out: r.get(9)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+
+    report.claims = tx
+        .prepare_cached(
+            "SELECT id, source_id, text, quote, found_at, review
+             FROM claims WHERE report_id = ?1 ORDER BY rowid",
+        )?
+        .query_map([id], |r| {
+            Ok(Claim {
+                id: r.get(0)?,
+                source_id: r.get(1)?,
+                text: r.get(2)?,
+                quote: r.get(3)?,
+                found_at: r.get(4)?,
+                review: optional_json(r, 5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+
+    let claims = links(tx, id, "line_claims", "claim_id")?;
+    let rests_on = links(tx, id, "line_rests_on", "other_id")?;
+    let of = |all: &[(String, String)], line: &str| -> Vec<String> {
+        all.iter()
+            .filter(|(from, _)| from == line)
+            .map(|(_, to)| to.clone())
+            .collect()
+    };
+    report.lines = tx
+        .prepare_cached(
+            "SELECT id, text, linked_by, suggestion, dropped
+             FROM lines WHERE report_id = ?1 ORDER BY rowid",
+        )?
+        .query_map([id], |r| {
+            let line: String = r.get(0)?;
+            Ok(Line {
+                claims: of(&claims, &line),
+                rests_on: of(&rests_on, &line),
+                id: line,
+                text: r.get(1)?,
+                linked_by: unword(r, 2)?,
+                suggestion: optional_json(r, 3)?,
+                dropped: r.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(report)
+}
+
+fn links(tx: &Transaction, id: &str, table: &str, column: &str) -> Result<Vec<(String, String)>> {
+    let pairs = tx
+        .prepare_cached(&format!(
+            "SELECT line_id, {column} FROM {table} WHERE report_id = ?1 ORDER BY rowid"
+        ))?
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(pairs)
+}
+
+fn log(
+    tx: &Transaction,
+    report: &str,
+    who: Who,
+    action: &str,
+    target: &str,
+    detail: &impl Serialize,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO log (report_id, at, who, action, target, detail)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            report,
+            now(tx)?,
+            who.name(),
+            action,
+            target,
+            serde_json::to_string(detail)?
+        ],
+    )?;
+    Ok(())
+}
+
+fn now(tx: &Transaction) -> Result<String> {
+    Ok(
+        tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |r| {
+            r.get(0)
+        })?,
+    )
+}
+
+/// The name an enum has in the JSON, such as `not_checked`.
+fn word(value: &impl Serialize) -> Result<String> {
+    match serde_json::to_value(value)? {
+        Value::String(s) => Ok(s),
+        other => Err(Error::Database(format!("{other} is not a word"))),
+    }
+}
+
+fn unword<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
+    serde_json::from_value(Value::String(row.get(at)?)).map_err(|e| broken(at, e))
+}
+
+fn json<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
+    serde_json::from_str(&row.get::<_, String>(at)?).map_err(|e| broken(at, e))
+}
+
+fn optional_json<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<Option<T>> {
+    row.get::<_, Option<String>>(at)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| broken(at, e)))
+        .transpose()
+}
+
+fn broken(at: usize, e: serde_json::Error) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(at, rusqlite::types::Type::Text, Box::new(e))
+}
