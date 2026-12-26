@@ -81,7 +81,14 @@ where
     ) -> std::result::Result<Self, Response> {
         match Json::<T>::from_request(request, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(e) => Err((e.status(), Json(json!({ "error": e.body_text() }))).into_response()),
+            Err(e) => {
+                let status = match e.status() {
+                    // Wrong JSON and a wrong field in good JSON are both a bad request.
+                    StatusCode::UNPROCESSABLE_ENTITY => StatusCode::BAD_REQUEST,
+                    other => other,
+                };
+                Err((status, Json(json!({ "error": e.body_text() }))).into_response())
+            }
         }
     }
 }

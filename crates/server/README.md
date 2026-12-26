@@ -23,7 +23,7 @@ Every path below starts with `/api/reports`.
 | `GET /{report}?at={n}`: the report as it was after log row `n` | |
 | `GET /{report}/log` | |
 | `GET /{report}/saved-run`: the report and its log as one file | |
-| `GET /{report}/standing`: what stands, falls or needs a check now | |
+| `GET /{report}/standing`: what stands, falls, needs a check or was never checked | |
 | `POST /{report}/sources` | `title`, and if known `authors`, `year`, `doi`, `url` |
 | `PUT /{report}/sources/{id}/notice` | `notice`, `date` |
 | `PUT /{report}/sources/{id}/includes` | `includes`: sources this one already counts |
@@ -42,6 +42,8 @@ An error looks like `{ "error": "there is no claim c9" }`.
 ## Rules
 
 - A line rests only on earlier lines, so links never go in a circle.
+- A line stands only if a source that is left was reviewed as `supported`. Until then it is `not_checked`.
+- A source that repeats or counts a crossed-out or retracted one doesn't hold a line up by itself.
 - A claim with no quote can't be marked `supported`.
 - An agent can't change a link the user set.
 - `standing` is worked out each time from what is saved, so it is never out of date. The rule is in `crates/core/src/judge.rs`.

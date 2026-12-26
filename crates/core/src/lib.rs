@@ -12,6 +12,9 @@ pub use judge::{Reason, Standing, State};
 
 const MAX_TITLE: usize = 500;
 const MAX_TEXT: usize = 5_000;
+const MAX_URL: usize = 2_000;
+const MAX_AUTHOR: usize = 200;
+const MAX_DATE: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -266,10 +269,20 @@ impl Report {
             return invalid(format!("{} already has this DOI", same.id));
         }
         // These end up as links on a page, so nothing like `javascript:`.
-        if let Some(url) = &new.url
-            && !(url.starts_with("https://") || url.starts_with("http://"))
-        {
-            return invalid("a url must start with https:// or http://");
+        if let Some(url) = &new.url {
+            let rest = url
+                .strip_prefix("https://")
+                .or_else(|| url.strip_prefix("http://"));
+            if rest.is_none_or(|r| r.is_empty() || r.contains(char::is_whitespace)) {
+                return invalid("a url must start with https:// or http://, and have no spaces");
+            }
+            text("url", url, MAX_URL)?;
+        }
+        for author in &new.authors {
+            text("an author", author, MAX_AUTHOR)?;
+        }
+        if new.year.is_some_and(|y| !(1000..=2100).contains(&y)) {
+            return invalid("the year must be between 1000 and 2100");
         }
         let source = Source {
             id: next_id("s", self.sources.iter().map(|s| &s.id)),
@@ -294,6 +307,9 @@ impl Report {
         notice: Notice,
         date: Option<String>,
     ) -> Result<Source, Problem> {
+        if let Some(date) = &date {
+            text("date", date, MAX_DATE)?;
+        }
         let source = find(&mut self.sources, source_id, |s| &s.id)?;
         source.notice = notice;
         source.notice_date = date;
@@ -502,7 +518,11 @@ fn tidy_doi(doi: &str) -> Result<String, Problem> {
     .find_map(|start| doi.strip_prefix(start))
     .unwrap_or(&doi)
     .trim();
-    if !bare.starts_with("10.") || !bare.contains('/') || bare.contains(char::is_whitespace) {
+    let whole = bare
+        .strip_prefix("10.")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(who, what)| !who.is_empty() && !what.is_empty());
+    if !whole || bare.len() > MAX_URL || bare.contains(char::is_whitespace) {
         return invalid(format!("{doi} is not a DOI"));
     }
     Ok(bare.to_string())
