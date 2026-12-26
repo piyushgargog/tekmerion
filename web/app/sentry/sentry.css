@@ -443,18 +443,22 @@ html:has(.web) { scroll-behavior: smooth; scroll-snap-type: y proximity; }
 .web .welcome-text > .about { font-size: 17px; }
 .web .welcome-actions { justify-content: flex-start; }
 
+/* The frames on /mobile sit in a wide window, so their text must not grow with it. */
+.showcase .welcome h1 { font-size: 46px; }
+.sx.showcase .welcome .tagline { font-size: 20px; }
+
 @media (max-height: 700px) {
-  .mobile .welcome, .mobile .welcome-lamp, .mobile .welcome-text { gap: 8px; }
-  .mobile .screen:has(.welcome) { padding-bottom: 12px; }
-  .mobile .welcome .dial { width: min(52%, 22svh); }
-  .mobile .welcome-line { font-size: 13px; }
-  .mobile .welcome h1 { font-size: 38px; }
-  .mobile .welcome-text > .about { font-size: 12.5px; }
-  .sx.mobile .welcome .tagline { font-size: 18px; }
-  .mobile .eyebrow, .mobile .outcomes, .mobile .welcome-line small { display: none; }
-  .sx.mobile .welcome .try { min-height: 46px; }
-  .mobile .try span { width: 34px; height: 34px; }
-  .sx.mobile .welcome-actions button { min-height: 42px; padding: 0 16px; }
+  .phone .welcome, .phone .welcome-lamp, .phone .welcome-text { gap: 8px; }
+  .phone .screen:has(.welcome) { padding-bottom: 12px; }
+  .phone .welcome .dial { width: min(52%, 22svh); }
+  .phone .welcome-line { font-size: 13px; }
+  .phone .welcome h1 { font-size: 38px; }
+  .phone .welcome-text > .about { font-size: 12.5px; }
+  .sx .phone .welcome .tagline { font-size: 18px; }
+  .phone .eyebrow, .phone .outcomes, .phone .welcome-line small { display: none; }
+  .sx .phone .welcome .try { min-height: 46px; }
+  .phone .try span { width: 34px; height: 34px; }
+  .sx .phone .welcome-actions button { min-height: 42px; padding: 0 16px; }
 }
 
 @media (min-width: 900px) and (max-height: 820px) {
@@ -469,18 +473,19 @@ html:has(.web) { scroll-behavior: smooth; scroll-snap-type: y proximity; }
 }
 
 /* On a phone the name and introduction come first, then the lamp. */
-.mobile .welcome-lamp, .mobile .welcome-text { display: contents; }
-.mobile .welcome > * > * { order: 3; }
-.mobile .welcome .eyebrow, .mobile .welcome h1, .mobile .welcome .about { order: 1; }
-.mobile .welcome .dial, .mobile .welcome-line { order: 2; }
-.mobile .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.mobile .welcome > * > * { flex: none; max-width: 100%; }
+/* These follow the phone frame, not the window, so the frames on /mobile get them too. */
+.phone .welcome-lamp, .phone .welcome-text { display: contents; }
+.phone .welcome > * > * { order: 3; }
+.phone .welcome .eyebrow, .phone .welcome h1, .phone .welcome .about { order: 1; }
+.phone .welcome .dial, .phone .welcome-line { order: 2; }
+.phone .welcome { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.phone .welcome > * > * { flex: none; max-width: 100%; }
 @media (min-height: 701px) and (max-height: 900px) {
-  .mobile .welcome { gap: 9px; }
-  .mobile .welcome .dial { width: min(52%, 22svh); }
+  .phone .welcome { gap: 9px; }
+  .phone .welcome .dial { width: min(52%, 22svh); }
 }
 @media (max-height: 700px) {
-  .mobile .welcome { gap: 7px; }
+  .phone .welcome { gap: 7px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
