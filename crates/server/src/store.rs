@@ -115,6 +115,7 @@ pub struct SavedRun {
 }
 
 const SAVED_RUN_VERSION: u32 = 1;
+const MAX_WHO: usize = 100;
 
 #[derive(Clone)]
 pub struct Store(Arc<Mutex<Connection>>);
@@ -190,9 +191,19 @@ impl Store {
 
     /// The report as it was after row `n` of its log.
     pub fn get_at(&self, id: &str, n: i64) -> Result<Report> {
-        let mut log = self.log(id)?;
-        log.retain(|e| e.n <= n);
-        replay(&log)?.ok_or_else(|| Problem::NotFound(format!("log row {n}")).into())
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let now = load(&tx, id)?;
+        let mut log = entries(&tx, id)?;
+        let missing = || Problem::NotFound(format!("log row {n}"));
+        let at = log.iter().position(|e| e.n == n).ok_or_else(missing)?;
+        log.truncate(at + 1);
+        let mut then = replay(&log)?.ok_or_else(missing)?;
+        // The first rows of a saved run are from before it was opened here. It
+        // must still never look like a live run.
+        then.id = now.id;
+        then.saved_run = now.saved_run;
+        Ok(then)
     }
 
     /// Adds a row about something an agent did that changed nothing, such as a
@@ -221,18 +232,17 @@ impl Store {
             let why = format!("this program can't open version {} files", run.version);
             return Err(Problem::Invalid(why).into());
         }
-        let again = replay(&run.log).ok().flatten();
-        let same = again.is_some_and(|r| {
-            (&r.sources, &r.claims, &r.lines)
-                == (&run.report.sources, &run.report.claims, &run.report.lines)
-        });
-        if !same {
-            let why = "the log in this file does not lead to its report".to_string();
-            return Err(Problem::Invalid(why).into());
-        }
         self.write(|tx| {
-            let id = uuid::Uuid::new_v4().to_string();
-            let report = Report::rebuild(id, &run.report, &run.saved_at)?;
+            if !is_time(tx, &run.saved_at) {
+                return Err(Problem::Invalid("saved_at is not a time".to_string()).into());
+            }
+            let (mut report, log_rows) = rerun(tx, &run.log)?;
+            if report != run.report {
+                let why = "the log in this file does not lead to its report".to_string();
+                return Err(Problem::Invalid(why).into());
+            }
+            report.id = uuid::Uuid::new_v4().to_string();
+            report.saved_run = Some(run.saved_at.clone());
             insert_report(tx, &report)?;
             for s in &report.sources {
                 s.save(tx, &report.id)?;
@@ -243,7 +253,7 @@ impl Store {
             for l in &report.lines {
                 l.save(tx, &report.id)?;
             }
-            for e in &run.log {
+            for e in &log_rows {
                 add_row(tx, &report.id, e)?;
             }
             log(
@@ -666,6 +676,159 @@ fn replay(log: &[Entry]) -> Result<Option<Report>> {
         }
     }
     Ok(report)
+}
+
+/// Runs the log of a file through the rules again. Every row must say exactly
+/// what the rules make of it. Returns the report it leads to and the rows to
+/// keep.
+fn rerun(tx: &Transaction, log: &[Entry]) -> Result<(Report, Vec<Entry>)> {
+    let mut report = None;
+    let mut rows: Vec<Entry> = Vec::new();
+    for (i, entry) in log.iter().enumerate() {
+        let in_order = rows.last().is_none_or(|last| last.n < entry.n);
+        let named = !entry.who.trim().is_empty() && entry.who.chars().count() <= MAX_WHO;
+        let detail = if in_order && named && is_time(tx, &entry.at) {
+            redo(tx, &mut report, entry)
+        } else {
+            Err(Problem::Invalid("its n, who or at is wrong".to_string()))
+        };
+        let detail =
+            detail.map_err(|e| Problem::Invalid(format!("row {} of the log: {e}", i + 1)))?;
+        rows.push(Entry {
+            detail,
+            ..entry.clone()
+        });
+    }
+    let report = report.ok_or_else(|| Problem::Invalid("the log is empty".to_string()))?;
+    Ok((report, rows))
+}
+
+/// Makes the change of one row again and returns its `detail`.
+fn redo(
+    tx: &Transaction,
+    report: &mut Option<Report>,
+    entry: &Entry,
+) -> std::result::Result<Value, Problem> {
+    let wrong = || Problem::Invalid("the rules lead to something else".to_string());
+    let target = entry.target.as_str();
+    let Some(r) = report else {
+        let said: Report = read(&entry.detail)?;
+        let made = Report::new(said.id.clone(), said.kind, &said.title, &said.created_at)?;
+        if entry.action != "report_created"
+            || made != said
+            || made.id != target
+            || !is_time(tx, &made.created_at)
+        {
+            return Err(wrong());
+        }
+        let detail = value(&made)?;
+        *report = Some(made);
+        return Ok(detail);
+    };
+    let linked_by = if entry.who == Who::User.name() {
+        LinkedBy::User
+    } else {
+        LinkedBy::Agent
+    };
+    match entry.action.as_str() {
+        "step" => {
+            let said: String = read(&entry.detail)?;
+            if r.id != target {
+                return Err(wrong());
+            }
+            value(&said)
+        }
+        "saved_run_opened" => {
+            let saved_at: String = read(&entry.detail)?;
+            if !is_time(tx, &saved_at) {
+                return Err(wrong());
+            }
+            r.id = target.to_string();
+            r.saved_run = Some(saved_at.clone());
+            value(&saved_at)
+        }
+        "source_added" => same(entry, |s: Source| {
+            r.add_source(NewSource {
+                title: s.title,
+                authors: s.authors,
+                year: s.year,
+                doi: s.doi,
+                url: s.url,
+            })
+        }),
+        "source_checked" => same(entry, |s: Source| {
+            r.set_notice(target, s.notice, s.notice_date)
+        }),
+        "includes_set" => same(entry, |s: Source| r.set_includes(target, s.includes)),
+        "crossed_out" => same(entry, |_: Source| r.cross_out(target, true)),
+        "put_back" => same(entry, |_: Source| r.cross_out(target, false)),
+        "claim_added" => same(entry, |c: Claim| {
+            if !is_time(tx, &c.found_at) {
+                return Err(wrong());
+            }
+            let new = NewClaim {
+                source_id: c.source_id,
+                text: c.text,
+                quote: c.quote,
+            };
+            r.add_claim(new, &c.found_at)
+        }),
+        "claim_checked" => same(entry, |c: Claim| {
+            r.set_review(target, c.review.ok_or_else(wrong)?)
+        }),
+        "line_added" => same(entry, |l: Line| {
+            let new = NewLine {
+                text: l.text,
+                claims: l.claims,
+                rests_on: l.rests_on,
+            };
+            r.add_line(new, linked_by)
+        }),
+        "links_set" => same(entry, |l: Line| {
+            let links = Links {
+                claims: l.claims,
+                rests_on: l.rests_on,
+            };
+            r.set_links(target, links, linked_by)
+        }),
+        "suggestion_set" => same(entry, |l: Line| r.suggest(target, l.suggestion)),
+        "line_dropped" => same(entry, |_: Line| r.drop_line(target, true)),
+        "line_put_back" => same(entry, |_: Line| r.drop_line(target, false)),
+        other => Err(Problem::Invalid(format!("there is no action {other}"))),
+    }
+}
+
+/// Makes an item again from what the row says, and checks that it comes out the
+/// same.
+fn same<T: Item + Clone + PartialEq + Serialize + DeserializeOwned>(
+    entry: &Entry,
+    again: impl FnOnce(T) -> std::result::Result<T, Problem>,
+) -> std::result::Result<Value, Problem> {
+    let said: T = read(&entry.detail)?;
+    let made = again(said.clone())?;
+    if made != said || made.id() != entry.target {
+        let why = format!("the rules make a different {}", made.id());
+        return Err(Problem::Invalid(why));
+    }
+    value(&made)
+}
+
+fn read<T: DeserializeOwned>(detail: &Value) -> std::result::Result<T, Problem> {
+    T::deserialize(detail).map_err(|e| Problem::Invalid(e.to_string()))
+}
+
+fn value(made: &impl Serialize) -> std::result::Result<Value, Problem> {
+    serde_json::to_value(made).map_err(|e| Problem::Invalid(e.to_string()))
+}
+
+/// Whether this is a real time, written the way `now` writes it.
+fn is_time(tx: &Transaction, text: &str) -> bool {
+    tx.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1) IS ?1",
+        [text],
+        |r| r.get(0),
+    )
+    .unwrap_or(false)
 }
 
 fn now(tx: &Transaction) -> Result<String> {
