@@ -2,26 +2,32 @@
 //!
 //! Make one [`Models`] and share it, so limits are counted in one place.
 
+mod analyst;
 mod limit;
 mod planner;
 mod record;
 mod run;
 mod skeptic;
 mod store;
+mod team;
 mod transport;
+mod writer;
 
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
+pub use analyst::{Score, correct, link, score, sources_of};
 pub use limit::{Limiter, Limits};
 pub use planner::plan;
 pub use record::{Claim, Line, LinkedBy, Review, Source, Verdict};
 pub use run::{Run, Stage, State, Steps, advance};
 pub use skeptic::review;
 pub use store::Store;
+pub use team::{Search, Team};
 pub use transport::{Http, Reply, Transport};
+pub use writer::{usable, write};
 
 const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const GROQ_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
