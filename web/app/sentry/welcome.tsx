@@ -12,7 +12,7 @@ const OUTCOMES = [
 ] as const;
 
 // Where a visitor lands: what Tekmerion is, one line of the report as a lamp, and the move that puts it out.
-export default function Welcome({ app, onStart }: { app: Sentry; onStart: () => void }) {
+export default function Welcome({ app, onStart, onAgents }: { app: Sentry; onStart: () => void; onAgents: () => void }) {
   const { report, crossed, verdicts, toggle } = app;
   const line = report.lines[1];
   const source = sourceById(report, report.claims.find((c) => c.id === line.claimIds[0])!.sourceId);
@@ -52,6 +52,7 @@ export default function Welcome({ app, onStart }: { app: Sentry; onStart: () => 
         </button>
         <div className="welcome-actions">
           <button type="button" className="primary" onClick={onStart}>Start testing</button>
+          <button type="button" className="ghost" onClick={onAgents}>See the agents work</button>
         </div>
         <small>This demo runs on a sample report written by hand from real papers. The agents are not connected yet.</small>
       </div>

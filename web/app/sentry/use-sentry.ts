@@ -4,10 +4,11 @@ import { useRef, useState } from "react";
 import { toggleSource, type Crossed } from "@/lib/crossed";
 import { judge } from "@/lib/judge";
 import type { Report, State } from "@/lib/types";
+import type { AgentsView } from "./agents";
 import type { Mode } from "./control";
 import { lineNumber } from "./model";
 
-export type Tab = "home" | "report" | "lines" | "sources";
+export type Tab = "home" | "report" | "lines" | "sources" | "agents";
 export type Sheet = { kind: "source"; id: string } | { kind: "alerts" } | null;
 export type Toast = { key: number; state: State; title: string; text: string } | null;
 
@@ -17,6 +18,7 @@ export function useSentry(report: Report, crossed: Crossed, onCrossed: (next: Cr
   const [source, setSource] = useState(report.sources[0].id);
   const [line, setLine] = useState(report.lines[1].id);
   const [mode, setMode] = useState<Mode>("bulb");
+  const [run, setRun] = useState<AgentsView>({ tab: "activity", step: 0, playing: false });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [live, setLive] = useState<string | null>(null);
   const [asked, setAsked] = useState(true); // the "retracted source" question on the full screen view
@@ -62,7 +64,7 @@ export function useSentry(report: Report, crossed: Crossed, onCrossed: (next: Cr
 
   return {
     report, crossed, verdicts, hit, change, toggle, openLine, openLive,
-    tab, setTab, source, setSource, line, setLine, mode, setMode,
+    tab, setTab, source, setSource, line, setLine, mode, setMode, run, setRun,
     sheet, setSheet, live, setLive, asked, setAsked, toast,
   };
 }

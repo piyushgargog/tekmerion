@@ -8,7 +8,7 @@ import { ThemeButton } from "./ui";
 import type { Tab } from "./use-sentry";
 
 // One phone on a small screen. On a wide one, three side by side that share the crossed out sources.
-const PHONES: Tab[] = ["home", "lines", "sources"];
+const PHONES: Tab[] = ["home", "lines", "agents"];
 
 export default function Showcase() {
   const [crossed, setCrossed] = useState<Crossed>(new Map());
