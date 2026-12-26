@@ -7,7 +7,8 @@ fn example() -> Report {
     serde_json::from_str(include_str!("../example-report.json")).unwrap()
 }
 
-/// A report with these sources, and one claim from each: c1 from s1, and so on.
+/// A report with these sources, and one checked claim from each: c1 from s1,
+/// and so on.
 fn report(kind: Kind, sources: usize) -> Report {
     let mut r = Report::new("r".into(), kind, "t", "now").unwrap();
     for n in 1..=sources {
@@ -23,9 +24,24 @@ fn report(kind: Kind, sources: usize) -> Report {
             text: "t".into(),
             quote: "q".into(),
         };
-        r.add_claim(claim, "now").unwrap();
+        let id = r.add_claim(claim, "now").unwrap().id;
+        review(&mut r, &id, Verdict::Supported, None);
     }
     r
+}
+
+fn review(r: &mut Report, claim: &str, verdict: Verdict, origin: Option<&str>) {
+    let origin = origin.map(String::from);
+    let disputed_by = vec![];
+    r.set_review(
+        claim,
+        Review {
+            verdict,
+            origin,
+            disputed_by,
+        },
+    )
+    .unwrap();
 }
 
 fn line(r: &mut Report, claims: &[&str], rests_on: &[&str]) {
@@ -126,12 +142,7 @@ fn drafts_and_questions_get_the_same_answer() {
 fn a_source_that_only_repeats_another_is_not_independent() {
     let mut r = report(Kind::Draft, 2);
     line(&mut r, &["c1", "c2"], &[]);
-    let repeats = Review {
-        verdict: Verdict::Supported,
-        origin: Some("s1".into()),
-        disputed_by: vec![],
-    };
-    r.set_review("c2", repeats).unwrap();
+    review(&mut r, "c2", Verdict::Supported, Some("s1"));
     assert_eq!(states(&r), [State::Stands]);
     cross(&mut r, &["s1"]);
     assert_eq!(r.judge()[0].reason, Some(Reason::LeftNotIndependent));
@@ -164,12 +175,7 @@ fn a_quote_that_does_not_support_the_line_does_not_hold_it_up() {
     let mut r = report(Kind::Draft, 2);
     line(&mut r, &["c1"], &[]);
     line(&mut r, &["c1", "c2"], &[]);
-    let no = Review {
-        verdict: Verdict::NotSupported,
-        origin: None,
-        disputed_by: vec![],
-    };
-    r.set_review("c1", no).unwrap();
+    review(&mut r, "c1", Verdict::NotSupported, None);
     assert_eq!(states(&r), [State::Falls, State::Stands]);
     assert_eq!(r.judge()[0].reason, Some(Reason::NotSupported));
 }
@@ -215,4 +221,53 @@ fn a_line_that_stands_is_not_offered_a_new_wording() {
     assert!(!r.judge()[0].offer_suggestion);
     cross(&mut r, &["s1"]);
     assert!(r.judge()[0].offer_suggestion);
+}
+
+#[test]
+fn a_source_that_counted_a_retracted_one_is_not_independent() {
+    let mut r = report(Kind::Draft, 3);
+    line(&mut r, &["c2"], &[]);
+    line(&mut r, &["c3"], &[]);
+    r.set_includes("s2", vec!["s1".into()]).unwrap();
+    r.set_includes("s3", vec!["s2".into()]).unwrap();
+    assert_eq!(states(&r), [State::Stands, State::Stands]);
+    // Nobody crossed it out, but the publisher took it back.
+    r.set_notice("s1", Notice::Retracted, None).unwrap();
+    assert_eq!(states(&r), [State::CheckAgain, State::CheckAgain]);
+    assert_eq!(r.judge()[0].reason, Some(Reason::LeftNotIndependent));
+}
+
+#[test]
+fn repeating_a_source_that_counted_a_bad_one_is_not_independent() {
+    let mut r = report(Kind::Draft, 3);
+    line(&mut r, &["c3"], &[]);
+    review(&mut r, "c3", Verdict::Supported, Some("s2"));
+    r.set_includes("s2", vec!["s1".into()]).unwrap();
+    assert_eq!(states(&r), [State::Stands]);
+    cross(&mut r, &["s1"]);
+    assert_eq!(states(&r), [State::CheckAgain]);
+}
+
+#[test]
+fn a_line_nobody_checked_never_stands() {
+    let mut r = report(Kind::Draft, 2);
+    let claim = NewClaim {
+        source_id: "s1".into(),
+        text: "t".into(),
+        quote: "q".into(),
+    };
+    r.add_claim(claim, "now").unwrap(); // c3, not reviewed
+    line(&mut r, &["c3"], &[]);
+    line(&mut r, &["c1"], &["l1"]);
+    line(&mut r, &["c1", "c3"], &[]);
+    let not_checked = [State::NotChecked, State::NotChecked, State::Stands];
+    assert_eq!(states(&r), not_checked);
+    assert_eq!(r.judge()[0].reason, Some(Reason::LeftNotChecked));
+    assert_eq!(r.judge()[1].reason, Some(Reason::LineNotChecked));
+    for verdict in [Verdict::Unclear, Verdict::CouldNotOpen] {
+        review(&mut r, "c3", verdict, None);
+        assert_eq!(states(&r), not_checked);
+    }
+    review(&mut r, "c3", Verdict::Supported, None);
+    assert_eq!(states(&r), [State::Stands; 3]);
 }

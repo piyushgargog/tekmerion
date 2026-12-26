@@ -61,4 +61,10 @@ pub struct Line {
     pub rests_on: Vec<String>,
     #[serde(default)]
     pub linked_by: LinkedBy,
+    /// No claim backs this line any more. The user can drop it.
+    #[serde(default)]
+    pub unbacked: bool,
+    /// Something it rested on was taken out, so the user should look at it.
+    #[serde(default)]
+    pub check_again: bool,
 }

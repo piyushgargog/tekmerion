@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use server::{Store, Who, app};
+use server::{SavedRun, Store, Who, app};
 use tekmerion_core::{Kind, Links, NewClaim, NewLine, NewSource, Report};
 use tower::ServiceExt;
 
@@ -32,7 +32,8 @@ async fn ok(app: &Router, method: &str, path: &str, body: Value) -> Value {
     reply
 }
 
-/// A report with two sources, two claims and two lines. Returns its path.
+/// A report with two sources, two checked claims and two lines. Returns its
+/// path.
 async fn small(app: &Router) -> String {
     let new = json!({ "kind": "draft", "title": "My draft" });
     let report = ok(app, "POST", "/api/reports", new).await;
@@ -48,7 +49,9 @@ async fn small(app: &Router) -> String {
     }
     for source in ["s1", "s2"] {
         let claim = json!({ "source_id": source, "text": "t", "quote": "q" });
-        ok(app, "POST", &format!("{at}/claims"), claim).await;
+        let made = ok(app, "POST", &format!("{at}/claims"), claim).await;
+        let review = format!("{at}/claims/{}/review", made["id"].as_str().unwrap());
+        ok(app, "PUT", &review, json!({ "verdict": "supported" })).await;
     }
     let line = json!({ "text": "A.", "claims": ["c1", "c2"] });
     ok(app, "POST", &format!("{at}/lines"), line).await;
@@ -57,9 +60,8 @@ async fn small(app: &Router) -> String {
     at
 }
 
-#[tokio::test]
-async fn the_example_can_be_built_through_the_api() {
-    let app = app(Store::in_memory().unwrap());
+/// Builds the example report through the API. Returns its path.
+async fn build_example(app: &Router) -> String {
     let example: Value = serde_json::from_str(EXAMPLE).unwrap();
     let list = |key: &str| example[key].as_array().unwrap().clone();
     let pick = |item: &Value, keys: &[&str]| -> Value {
@@ -69,7 +71,7 @@ async fn the_example_can_be_built_through_the_api() {
     };
 
     let report = ok(
-        &app,
+        app,
         "POST",
         "/api/reports",
         pick(&example, &["kind", "title"]),
@@ -78,21 +80,21 @@ async fn the_example_can_be_built_through_the_api() {
     let at = format!("/api/reports/{}", report["id"].as_str().unwrap());
     for s in list("sources") {
         let new = pick(&s, &["title", "authors", "year", "doi", "url"]);
-        ok(&app, "POST", &format!("{at}/sources"), new).await;
+        ok(app, "POST", &format!("{at}/sources"), new).await;
     }
     for s in list("sources") {
         let one = format!("{at}/sources/{}", s["id"].as_str().unwrap());
         let notice = json!({ "notice": s["notice"], "date": s["notice_date"] });
-        ok(&app, "PUT", &format!("{one}/notice"), notice).await;
+        ok(app, "PUT", &format!("{one}/notice"), notice).await;
         ok(
-            &app,
+            app,
             "PUT",
             &format!("{one}/includes"),
             pick(&s, &["includes"]),
         )
         .await;
         ok(
-            &app,
+            app,
             "PUT",
             &format!("{one}/crossed-out"),
             pick(&s, &["crossed_out"]),
@@ -101,18 +103,27 @@ async fn the_example_can_be_built_through_the_api() {
     }
     for c in list("claims") {
         let new = pick(&c, &["source_id", "text", "quote"]);
-        let made = ok(&app, "POST", &format!("{at}/claims"), new).await;
+        let made = ok(app, "POST", &format!("{at}/claims"), new).await;
         let review = format!("{at}/claims/{}/review", made["id"].as_str().unwrap());
         if !c["review"].is_null() {
-            ok(&app, "PUT", &review, c["review"].clone()).await;
+            ok(app, "PUT", &review, c["review"].clone()).await;
         }
     }
     for l in list("lines") {
         let new = pick(&l, &["text", "claims", "rests_on"]);
-        let made = ok(&app, "POST", &format!("{at}/lines"), new).await;
+        let made = ok(app, "POST", &format!("{at}/lines"), new).await;
         let suggestion = format!("{at}/lines/{}/suggestion", made["id"].as_str().unwrap());
-        ok(&app, "PUT", &suggestion, pick(&l, &["suggestion"])).await;
+        ok(app, "PUT", &suggestion, pick(&l, &["suggestion"])).await;
     }
+    at
+}
+
+#[tokio::test]
+async fn the_example_can_be_built_through_the_api() {
+    let app = app(Store::in_memory().unwrap());
+    let at = build_example(&app).await;
+    let example: Value = serde_json::from_str(EXAMPLE).unwrap();
+    let list = |key: &str| example[key].as_array().unwrap().clone();
 
     // Ids and times differ, and what comes in over HTTP counts as the user's.
     let mut built = ok(&app, "GET", &at, Value::Null).await;
@@ -193,7 +204,7 @@ async fn bad_requests_change_nothing() {
             "POST",
             "/sources",
             json!({ "title": "x", "tittle": "y" }),
-            422,
+            400,
         ),
         (
             "PUT",
@@ -206,6 +217,37 @@ async fn bad_requests_change_nothing() {
             "/sources/s9/crossed-out",
             json!({ "crossed_out": true }),
             404,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "url": "https://" }),
+            400,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "url": format!("https://x.org/{}", "a".repeat(3000)) }),
+            400,
+        ),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "authors": [""] }),
+            400,
+        ),
+        ("POST", "/sources", json!({ "title": "x", "year": -5 }), 400),
+        (
+            "POST",
+            "/sources",
+            json!({ "title": "x", "doi": "10./" }),
+            400,
+        ),
+        (
+            "PUT",
+            "/sources/s1/notice",
+            json!({ "notice": "retracted", "date": "x".repeat(50) }),
+            400,
         ),
         // A line may rest only on an earlier one.
         (
@@ -230,7 +272,7 @@ async fn bad_requests_change_nothing() {
             "PUT",
             "/claims/c1/review",
             json!({ "verdict": "probably" }),
-            422,
+            400,
         ),
         (
             "PUT",
@@ -401,4 +443,117 @@ fn a_file_from_before_lines_could_be_dropped_still_opens() {
         assert_eq!((line.text.as_str(), line.dropped), ("A line.", false));
     }
     let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn a_saved_run_opens_on_another_computer_and_replays() {
+    let here = app(Store::in_memory().unwrap());
+    let at = build_example(&here).await;
+    let cross = format!("{at}/sources/s1/crossed-out");
+    ok(&here, "PUT", &cross, json!({ "crossed_out": true })).await;
+    let file = ok(&here, "GET", &format!("{at}/saved-run"), Value::Null).await;
+
+    let there = app(Store::in_memory().unwrap());
+    small(&there).await; // so row numbers differ
+    let opened = ok(&there, "POST", "/api/saved-runs", file.clone()).await;
+    assert_eq!(opened["saved_run"], file["saved_at"]);
+    let copy = format!("/api/reports/{}", opened["id"].as_str().unwrap());
+    let report = ok(&there, "GET", &copy, Value::Null).await;
+    assert_eq!(report, opened);
+    for part in ["sources", "claims", "lines"] {
+        assert_eq!(report[part], file["report"][part]);
+    }
+    let standing = |app: Router, at: String| async move {
+        ok(&app, "GET", &format!("{at}/standing"), Value::Null).await
+    };
+    assert_eq!(
+        standing(there.clone(), copy.clone()).await,
+        standing(here, at).await
+    );
+
+    // Before the last change of the run, the source was not crossed out.
+    let log = ok(&there, "GET", &format!("{copy}/log"), Value::Null).await;
+    let log = log.as_array().unwrap();
+    assert_eq!(log.len(), file["log"].as_array().unwrap().len() + 1);
+    let n = |back: usize| log[log.len() - back]["n"].as_i64().unwrap();
+    for (back, crossed_out) in [(1, true), (2, true), (3, false)] {
+        let path = format!("{copy}?at={}", n(back));
+        let then = ok(&there, "GET", &path, Value::Null).await;
+        assert_eq!(
+            then["sources"][0]["crossed_out"], crossed_out,
+            "{back} back"
+        );
+    }
+    let first = ok(
+        &there,
+        "GET",
+        &format!("{copy}?at={}", log[0]["n"]),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(first["sources"], json!([]));
+    assert_eq!(
+        send(&there, "GET", &format!("{copy}?at=1"), Value::Null)
+            .await
+            .0,
+        404
+    );
+
+    // It works like any other report, and can be saved again.
+    let cross = format!("{copy}/sources/s2/crossed-out");
+    ok(&there, "PUT", &cross, json!({ "crossed_out": true })).await;
+    let again = ok(&there, "GET", &format!("{copy}/saved-run"), Value::Null).await;
+    ok(&there, "POST", "/api/saved-runs", again).await;
+}
+
+#[tokio::test]
+async fn a_changed_file_is_refused_and_leaves_nothing_behind() {
+    let app = app(Store::in_memory().unwrap());
+    let at = small(&app).await;
+    let file = ok(&app, "GET", &format!("{at}/saved-run"), Value::Null).await;
+    let last = file["log"].as_array().unwrap().len() - 1;
+
+    let mut bad = vec![];
+    let mut text = file.clone();
+    text["report"]["lines"][0]["text"] = json!("Something else.");
+    bad.push(text);
+    let mut version = file.clone();
+    version["version"] = json!(2);
+    bad.push(version);
+    let mut empty = file.clone();
+    empty["log"] = json!([]);
+    bad.push(empty);
+    // These change the log to match, so only the rules can stop them.
+    let mut url = file.clone();
+    url["report"]["sources"][0]["url"] = json!("javascript:alert(1)");
+    url["log"][1]["detail"]["url"] = json!("javascript:alert(1)");
+    bad.push(url);
+    let mut circle = file.clone();
+    circle["report"]["lines"][1]["rests_on"] = json!(["l2"]);
+    circle["log"][last]["detail"]["rests_on"] = json!(["l2"]);
+    bad.push(circle);
+
+    for file in bad {
+        let (status, reply) = send(&app, "POST", "/api/saved-runs", file).await;
+        assert_eq!(status, 400, "{reply}");
+    }
+    let all = ok(&app, "GET", "/api/reports", Value::Null).await;
+    assert_eq!(all.as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_step_that_changes_nothing_is_kept_in_the_run() {
+    let store = Store::in_memory().unwrap();
+    let id = store.create(Kind::Question, "q", Who::User).unwrap().id;
+    store
+        .note(&id, Who::Agent("Discovery"), "Searched arXiv: 0 papers")
+        .unwrap();
+    let run: SavedRun = store.save_run(&id).unwrap();
+    assert_eq!(run.log[1].who, "Discovery");
+    let opened = store.open_run(&run, Who::User).unwrap();
+    assert_eq!(
+        store.log(&opened.id).unwrap()[1].detail,
+        "Searched arXiv: 0 papers"
+    );
+    assert!(store.note("nope", Who::User, "x").is_err());
 }

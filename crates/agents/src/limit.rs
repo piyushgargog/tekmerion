@@ -12,6 +12,7 @@ use tokio::time::{Instant, sleep};
 use crate::Error;
 
 const MINUTE: Duration = Duration::from_secs(60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -27,6 +28,8 @@ struct Used {
     recent: VecDeque<(u64, Instant, u64)>,
     requests: u64,
     tokens: u64,
+    day_started: Option<Instant>,
+    last_id: u64,
 }
 
 pub struct Limiter {
@@ -54,6 +57,13 @@ impl Limiter {
         }
         // Held while waiting, so callers queue up in order.
         let mut used = self.used.lock().await;
+        // A rolling day. The providers reset at a fixed hour, and still enforce
+        // their own count.
+        if used.day_started.is_none_or(|start| start.elapsed() >= DAY) {
+            used.day_started = Some(Instant::now());
+            used.requests = 0;
+            used.tokens = 0;
+        }
         if used.requests >= limits.requests_per_day
             || limits
                 .tokens_per_day
@@ -74,7 +84,8 @@ impl Limiter {
             {
                 used.requests += 1;
                 used.tokens += tokens;
-                let id = used.requests;
+                used.last_id += 1;
+                let id = used.last_id;
                 used.recent.push_back((id, now, tokens));
                 return Ok(id);
             }
@@ -89,7 +100,7 @@ impl Limiter {
         if let Some(entry) = used.recent.iter_mut().find(|r| r.0 == id) {
             let estimate = entry.2;
             entry.2 = actual;
-            used.tokens = used.tokens - estimate + actual;
+            used.tokens = used.tokens.saturating_sub(estimate) + actual;
         }
     }
 }

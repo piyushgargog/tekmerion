@@ -7,8 +7,11 @@ use crate::{Claim, Line, Notice, Report, Source, Verdict};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
-    /// At least one independent source is left. It does not mean the line is true.
+    /// At least one independent source is left, and its quote was checked. It
+    /// does not mean the line is true.
     Stands,
+    /// A source is left, but nobody has confirmed that it backs the line.
+    NotChecked,
     Falls,
     /// Something under it changed, so the user should look at it.
     CheckAgain,
@@ -21,7 +24,7 @@ pub enum State {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
-    /// Every source it had is crossed out.
+    /// Its sources are crossed out. Any that is not says something else.
     SourcesGone,
     /// None of its sources say this.
     NotSupported,
@@ -29,6 +32,10 @@ pub enum Reason {
     LeftRetracted,
     /// All that is left repeats or counts a source that is gone, or is retracted.
     LeftNotIndependent,
+    /// What is left was never reviewed, was unclear, or could not be opened.
+    LeftNotChecked,
+    /// It rests on a line that is not checked.
+    LineNotChecked,
     /// It rests on lines that fell, were dropped, need a check or cite nothing.
     LineChanged,
 }
@@ -43,7 +50,7 @@ pub struct Standing {
     pub left: Vec<String>,
     /// Its sources that are crossed out.
     pub gone: Vec<String>,
-    /// The lines it rests on that are in trouble.
+    /// The lines it rests on that do not stand.
     pub because: Vec<String>,
     /// The saved suggestion can be offered: the line needs one, and every
     /// claim in it still holds.
@@ -55,6 +62,7 @@ enum Backing {
     None,
     Retracted,
     NotIndependent,
+    NotChecked,
     Good,
 }
 
@@ -87,11 +95,12 @@ impl Report {
                 list.push(claim.source_id.clone());
             }
         }
-        let because: Vec<String> = earlier
+        let under: Vec<&Standing> = earlier
             .iter()
             .filter(|s| line.rests_on.contains(&s.line) && s.state != State::Stands)
-            .map(|s| s.line.clone())
             .collect();
+        let good = claims.is_empty() || backing.contains(&Backing::Good);
+        let not_checked = !good && backing.contains(&Backing::NotChecked);
 
         let (state, reason) = if line.dropped {
             (State::Dropped, None)
@@ -104,15 +113,19 @@ impl Report {
                 Reason::SourcesGone
             };
             (State::Falls, Some(reason))
-        } else if !claims.is_empty() && !backing.contains(&Backing::Good) {
+        } else if !good && !not_checked {
             let reason = if backing.contains(&Backing::NotIndependent) {
                 Reason::LeftNotIndependent
             } else {
                 Reason::LeftRetracted
             };
             (State::CheckAgain, Some(reason))
-        } else if !because.is_empty() {
+        } else if under.iter().any(|s| s.state != State::NotChecked) {
             (State::CheckAgain, Some(Reason::LineChanged))
+        } else if not_checked {
+            (State::NotChecked, Some(Reason::LeftNotChecked))
+        } else if !under.is_empty() {
+            (State::NotChecked, Some(Reason::LineNotChecked))
         } else {
             (State::Stands, None)
         };
@@ -129,7 +142,7 @@ impl Report {
             reason,
             left,
             gone,
-            because,
+            because: under.iter().map(|s| s.line.clone()).collect(),
             offer_suggestion,
         }
     }
@@ -146,20 +159,24 @@ impl Report {
             return Backing::Retracted;
         }
         let first = review.and_then(|r| r.origin.as_deref());
-        let repeats = first.is_some_and(|id| self.crossed_out(id) || self.retracted(id));
-        if repeats || self.counts_a_crossed_out(&claim.source_id) {
+        let repeats = first.is_some_and(|id| self.bad(id) || self.counts_a_bad_one(id));
+        if repeats || self.counts_a_bad_one(&claim.source_id) {
             return Backing::NotIndependent;
         }
-        Backing::Good
+        match review.map(|r| r.verdict) {
+            Some(Verdict::Supported) => Backing::Good,
+            _ => Backing::NotChecked,
+        }
     }
 
-    /// Whether this source counted a crossed-out one, directly or through another.
-    fn counts_a_crossed_out(&self, id: &str) -> bool {
+    /// Whether this source counted a crossed-out or retracted one, directly or
+    /// through another.
+    fn counts_a_bad_one(&self, id: &str) -> bool {
         let mut seen = vec![id];
         let mut at = 0;
         while at < seen.len() {
             for inside in self.source(seen[at]).iter().flat_map(|s| &s.includes) {
-                if self.crossed_out(inside) {
+                if self.bad(inside) {
                     return true;
                 }
                 if !seen.contains(&inside.as_str()) {
@@ -177,6 +194,10 @@ impl Report {
 
     fn source(&self, id: &str) -> Option<&Source> {
         self.sources.iter().find(|s| s.id == id)
+    }
+
+    fn bad(&self, id: &str) -> bool {
+        self.crossed_out(id) || self.retracted(id)
     }
 
     fn crossed_out(&self, id: &str) -> bool {

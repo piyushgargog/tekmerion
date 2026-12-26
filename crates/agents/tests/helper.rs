@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use agents::{Error, Keys, Models, Reply, Tier, Transport};
+use agents::{Error, Keys, Limiter, Limits, Models, Reply, Tier, Transport};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -191,4 +191,37 @@ async fn a_later_failure_keeps_the_finished_answers() {
         .unwrap_err();
     assert!(matches!(error, Error::LimitReached(_)));
     assert_eq!(answers.iter().flatten().count(), 10);
+}
+
+#[tokio::test]
+async fn an_item_too_long_to_send_is_skipped_and_the_rest_are_checked() {
+    let (fake, models) = setup(vec![groq_ok(
+        json!({ "answers": [{ "n": 1, "answer": "yes" }] }),
+        100,
+    )]);
+    let items = [
+        json!({ "quote": "word ".repeat(6_000) }),
+        json!({ "quote": "q" }),
+    ];
+    let mut answers = vec![None; 2];
+    models
+        .check_many("Check.", &items, &mut answers)
+        .await
+        .unwrap();
+    assert_eq!(fake.sent.lock().unwrap().len(), 1);
+    assert_eq!(answers, [None, Some(json!("yes"))]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_daily_count_starts_again_after_a_day() {
+    let limiter = Limiter::new(Limits {
+        requests_per_minute: 5,
+        tokens_per_minute: 100,
+        requests_per_day: 1,
+        tokens_per_day: None,
+    });
+    limiter.reserve(1).await.unwrap();
+    assert!(limiter.reserve(1).await.is_err());
+    tokio::time::sleep(Duration::from_secs(25 * 3600)).await;
+    assert!(limiter.reserve(1).await.is_ok());
 }

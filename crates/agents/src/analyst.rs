@@ -108,6 +108,8 @@ pub fn correct(
     lines[at].claims = new_claims;
     lines[at].rests_on = rests_on;
     lines[at].linked_by = LinkedBy::User;
+    lines[at].unbacked = false;
+    lines[at].check_again = false;
     Ok(())
 }
 

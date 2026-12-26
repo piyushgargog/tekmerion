@@ -1,0 +1,2 @@
+[alias]
+start = "run -p server -- --web"
