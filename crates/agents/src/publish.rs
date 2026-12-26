@@ -11,6 +11,10 @@ use crate::record::{Claim, Line, LinkedBy, Source, Verdict};
 use crate::run::{Run, State};
 use crate::{Error, Models, Tier, Transport, usable, write};
 
+// The most the record takes.
+const MAX_TITLE: usize = 500;
+const MAX_TEXT: usize = 5_000;
+
 /// Saves a finished run as a new report and returns its id. The record gives
 /// sources, claims and lines its own ids.
 pub fn publish(run: &Run, record: &Record) -> Result<String, Error> {
@@ -24,14 +28,14 @@ pub fn publish(run: &Run, record: &Record) -> Result<String, Error> {
 
 fn copy(run: &Run, record: &Record) -> Result<String, Error> {
     let report = record
-        .create(core::Kind::Question, &run.question, Who::User)
+        .create(core::Kind::Question, &cut(&run.question), Who::User)
         .map_err(failed)?
         .id;
 
     let mut sources = HashMap::new();
     for source in &run.sources {
         let new = core::NewSource {
-            title: source.title.clone(),
+            title: cut(&source.title),
             ..core::NewSource::default()
         };
         let id = record
@@ -60,7 +64,17 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
     }
 
     let mut claims = HashMap::new();
-    for claim in &run.claims {
+    // A claim too long for the record is left out, unless a line cites it. Then
+    // the record refuses the run, because the line would lose its proof.
+    let kept: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|c| {
+            let fits = c.text.chars().count() <= MAX_TEXT && c.quote.chars().count() <= MAX_TEXT;
+            fits || run.lines.iter().any(|l| l.claims.contains(&c.id))
+        })
+        .collect();
+    for claim in &kept {
         let new = core::NewClaim {
             source_id: new_id(&sources, &claim.source_id)?,
             text: claim.text.clone(),
@@ -73,7 +87,7 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
         claims.insert(claim.id.as_str(), id);
     }
     // After all the claims, because one review can name another claim.
-    for claim in &run.claims {
+    for claim in &kept {
         let Some(review) = &claim.review else {
             continue;
         };
@@ -88,7 +102,15 @@ fn copy(run: &Run, record: &Record) -> Result<String, Error> {
                 .as_deref()
                 .map(|id| new_id(&sources, id))
                 .transpose()?,
-            disputed_by: new_ids(&claims, &review.disputed_by)?,
+            disputed_by: new_ids(
+                &claims,
+                &review
+                    .disputed_by
+                    .iter()
+                    .filter(|id| kept.iter().any(|c| &c.id == *id))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )?,
         };
         record
             .set_review(
@@ -219,6 +241,11 @@ pub async fn suggest_repairs<T: Transport>(
         saved += 1;
     }
     Ok(saved)
+}
+
+/// A long title is only a name, so it can be shortened.
+fn cut(title: &str) -> String {
+    title.trim().chars().take(MAX_TITLE).collect()
 }
 
 fn failed(error: server::Error) -> Error {

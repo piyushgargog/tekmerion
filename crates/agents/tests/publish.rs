@@ -236,3 +236,33 @@ fn an_unfinished_run_is_not_published() {
     let run = Run::new("r", "q", vec!["p".into()]);
     assert!(publish(&run, &Record::in_memory().unwrap()).is_err());
 }
+
+#[test]
+fn a_long_question_or_paper_title_is_cut_not_refused() {
+    let mut run = finished();
+    run.question = "q".repeat(900);
+    run.sources[0].title = "t".repeat(900);
+    let record = Record::in_memory().unwrap();
+    let report = record.get(&publish(&run, &record).unwrap()).unwrap();
+    assert_eq!(report.title.len(), 500);
+    assert_eq!(report.sources[0].title.len(), 500);
+}
+
+/// The record takes at most 5,000 characters. A claim nothing cites can be left out.
+#[test]
+fn an_uncited_claim_too_long_for_the_record_is_left_out() {
+    let mut run = finished();
+    let mut long = claim("long", "doi-a");
+    long.quote = "q".repeat(5_001);
+    long.review = None;
+    run.claims.insert(0, long);
+    run.claims[1].review.as_mut().unwrap().disputed_by = vec!["long".into()];
+    let record = Record::in_memory().unwrap();
+    let report = record.get(&publish(&run, &record).unwrap()).unwrap();
+    assert_eq!(report.claims.len(), 2);
+    assert_eq!(report.lines[0].claims, ["c1"]);
+
+    // A line that cites it cannot be saved as if it were fine.
+    run.lines[2].claims = vec!["long".into()];
+    assert!(publish(&run, &Record::in_memory().unwrap()).is_err());
+}
