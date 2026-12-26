@@ -8,6 +8,7 @@ import { LineCards, Paper } from "./home";
 import { lineNumber, linesUsing, sourceById } from "./model";
 import Overlays from "./overlays";
 import { TABS } from "./phone";
+import ReadReport from "./report";
 import Sources from "./sources";
 import { Icon, SlideAction, ThemeButton } from "./ui";
 import { useSentry, type Sentry, type Tab } from "./use-sentry";
@@ -164,6 +165,7 @@ export default function Web({ report, crossed, onCrossed, start }: {
 
       <main key={tab}>
         {tab === "home" && <HomeBoard app={app} />}
+        {tab === "report" && <ReadReport report={report} crossed={app.crossed} onToggle={app.toggle} />}
         {tab === "lines" && <LinesBoard app={app} />}
         {tab === "sources" && <SourcesBoard app={app} />}
       </main>

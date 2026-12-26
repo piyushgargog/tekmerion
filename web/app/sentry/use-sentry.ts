@@ -7,7 +7,7 @@ import type { Report, State } from "@/lib/types";
 import type { Mode } from "./control";
 import { lineNumber } from "./model";
 
-export type Tab = "home" | "lines" | "sources";
+export type Tab = "home" | "report" | "lines" | "sources";
 export type Sheet = { kind: "source"; id: string } | { kind: "alerts" } | null;
 export type Toast = { key: number; state: State; title: string; text: string } | null;
 

@@ -5,6 +5,7 @@ import { useRef, useState, type PointerEvent } from "react";
 const PATHS = {
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
+  doc: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
   bulb: "M9 17h6M10 20.5h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.200 1 2V17h5v-1.100c0-.8.400-1.500 1-2A6 6 0 0 0 12 3z",
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   pulse: "M3 12h4l2.500-7 5 14 2.500-7h4",

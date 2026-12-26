@@ -6,6 +6,7 @@ import type { Report } from "@/lib/types";
 import Control from "./control";
 import Home from "./home";
 import Overlays from "./overlays";
+import ReadReport from "./report";
 import Sources from "./sources";
 import { Icon, ThemeButton, type IconName } from "./ui";
 import { useSentry, type Tab } from "./use-sentry";
@@ -13,6 +14,7 @@ import Welcome from "./welcome";
 
 export const TABS: { id: Tab; icon: IconName; label: string; title: string }[] = [
   { id: "home", icon: "home", label: "Home", title: "My draft" },
+  { id: "report", icon: "doc", label: "Report", title: "Report" },
   { id: "lines", icon: "bulb", label: "Lines", title: "Line strength" },
   { id: "sources", icon: "grid", label: "Sources", title: "Sources" },
 ];
@@ -74,6 +76,7 @@ export default function Phone({ report, crossed, onCrossed, start }: {
             <Home report={report} crossed={crossed} source={source} onSource={setSource} onToggle={toggle} onLine={openLine} onLive={openLive} />
           </>
         )}
+        {tab === "report" && <ReadReport report={report} crossed={crossed} onToggle={toggle} />}
         {tab === "lines" && <Control report={report} crossed={crossed} line={line} onLine={setLine} onChange={change} mode={mode} onMode={setMode} />}
         {tab === "sources" && <Sources report={report} crossed={crossed} onToggle={toggle} onMore={(id) => setSheet({ kind: "source", id })} />}
       </div>

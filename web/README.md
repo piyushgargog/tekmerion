@@ -3,6 +3,7 @@
 The report screen (issue #13). Next.js, TypeScript.
 
 - `/`: the report. Phone screens get the mobile layout, wider ones the web layout.
+  The Report tab is the whole report to read from top to bottom, with each line's quotes and the sources.
 - `/mobile`: the mobile layout in three phone frames, to show it on a computer.
 
 Both layouts have a dark and a light theme and share their pieces (`app/sentry/`). The look was chosen by the
@@ -15,5 +16,5 @@ answer once #4 is done. The data shape in `lib/types.ts` follows the proposal in
 
     npm install
     npm run dev      # http://localhost:3000
-    npm test         # the cross-out rule
+    npm test         # the cross-out rule, and what a slider may undo
     npm run build
