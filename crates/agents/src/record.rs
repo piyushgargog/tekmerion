@@ -4,12 +4,27 @@
 //! They follow the fields proposed there.
 
 use serde::{Deserialize, Serialize};
+use tekmerion_core::Notice;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     pub id: String,
     pub title: String,
     pub retracted: bool,
+    /// What Crossref said about it. `retracted` alone can't say "not checked".
+    #[serde(default)]
+    pub notice: Notice,
+    #[serde(default)]
+    pub authors: Vec<String>,
+    #[serde(default)]
+    pub year: Option<i32>,
+    #[serde(default)]
+    pub doi: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Why no claim came out of it, such as a page that would not open.
+    #[serde(default)]
+    pub problem: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

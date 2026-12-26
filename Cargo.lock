@@ -60,6 +60,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "app"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "axum",
+ "http-body-util",
+ "reqwest",
+ "rusqlite",
+ "search",
+ "serde",
+ "serde_json",
+ "server",
+ "tekmerion-core",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "argon2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1664,6 +1682,7 @@ dependencies = [
  "reqwest",
  "roxmltree",
  "serde_json",
+ "tekmerion-core",
  "tokio",
 ]
 

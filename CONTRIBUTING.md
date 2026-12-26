@@ -22,6 +22,7 @@ Stuck for more than an hour? Write what you tried in the issue and tag someone.
 |---|---|---|
 | `crates/core/` | Piyush | Claim types and the cross-out rule. No network, no database |
 | `crates/server/` | Piyush | API, SQLite, step log, live updates |
+| `crates/app/` | Piyush | The program: connects the backend, agents and search. Queue, spending limits |
 | `crates/agents/` | Vaibhav | Model calls, agent loop, Planner, Skeptic, Analyst, Writer |
 | `crates/search/` | Atharva | Discovery, Extractor, retraction check, reading drafts |
 | `web/` | Prateek | Start screen, report screen, approvals, live agent view |

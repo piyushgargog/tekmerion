@@ -17,11 +17,12 @@ use tekmerion_core::{
 use crate::accounts::User;
 
 /// Run in order, each one once. To change the tables, add a step at the end.
-const STEPS: [&str; 4] = [
+const STEPS: [&str; 5] = [
     include_str!("schema.sql"),
     "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE reports ADD COLUMN saved_run TEXT;",
     include_str!("accounts.sql"),
+    include_str!("jobs.sql"),
 ];
 
 #[derive(Debug)]
@@ -218,6 +219,7 @@ impl Store {
                 "claims",
                 "sources",
                 "log",
+                "jobs",
             ] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE report_id = ?1"),
@@ -226,7 +228,11 @@ impl Store {
             }
             Ok(())
         })?;
-        // Recent changes also sit in a second file, next to the database.
+        self.empty_wal()
+    }
+
+    /// Recent changes also sit in a second file, next to the database.
+    pub(crate) fn empty_wal(&self) -> Result<()> {
         self.db()
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
         Ok(())
@@ -914,7 +920,7 @@ fn is_time(tx: &Transaction, text: &str) -> bool {
     .unwrap_or(false)
 }
 
-fn now(tx: &Transaction) -> Result<String> {
+pub(crate) fn now(tx: &Transaction) -> Result<String> {
     Ok(
         tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |r| {
             r.get(0)
@@ -923,14 +929,14 @@ fn now(tx: &Transaction) -> Result<String> {
 }
 
 /// The name an enum has in the JSON, such as `not_checked`.
-fn word(value: &impl Serialize) -> Result<String> {
+pub(crate) fn word(value: &impl Serialize) -> Result<String> {
     match serde_json::to_value(value)? {
         Value::String(s) => Ok(s),
         other => Err(Error::Database(format!("{other} is not a word"))),
     }
 }
 
-fn unword<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
+pub(crate) fn unword<T: DeserializeOwned>(row: &Row, at: usize) -> rusqlite::Result<T> {
     serde_json::from_value(Value::String(row.get(at)?)).map_err(|e| broken(at, e))
 }
 

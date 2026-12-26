@@ -17,13 +17,13 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 |---|---|
 | Cross-out page (`prototype/`) | Works. The report in it was written by hand from real papers. No AI runs in it. |
 | Draft check (`prototype/`) | Works. Paste text with numbered citations, and it looks up each DOI in Crossref for a retraction. No AI runs in it. |
-| Agents (`crates/agents`) | Built and tested, but not connected to the app. So far they have only run on sources we made up or quotes we picked by hand. |
-| Claim record (`crates/core`, `crates/server`) | Saves reports, sources, claims and lines, and has an API. It also works out what falls when a source is crossed out. The agents and the website don't use it yet. |
-| Search, website | Not in `main` yet |
+| Agents and search (`crates/agents`, `crates/search`) | Connected to the backend in `crates/app`. Tested with a fake AI and a fake web. The whole path has not run with a real AI model yet. |
+| Claim record (`crates/core`, `crates/server`) | Saves reports, sources, claims and lines, and has an API with accounts. It also works out what falls when a source is crossed out. |
+| Website (`web/`) | Shows a report written by hand. It doesn't use the backend yet. |
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
 
-To run the backend, install Rust and use `cargo run -p server`. Its routes are in `crates/server/README.md`. Once the website is in `main`, `cargo start` will run both.
+To run the backend, install Rust and use `cargo run -p app`. Its routes are in `crates/server/README.md` and `crates/app/README.md`. `cargo start` runs the backend and the website.
 
 The rule that decides what falls is in `crates/core/src/judge.rs`. The prototype has its own, simpler copy in `prototype/report.js`.
 

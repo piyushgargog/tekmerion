@@ -171,7 +171,8 @@ async fn the_team_takes_a_run_from_plan_to_report() {
         models: models(vec![
             json!({ "answers": [{ "n": 0, "answer": { "verdict": "supported" } }] }),
             json!({ "lines": [{ "id": "x", "text": "t", "claims": ["a"] }] }),
-        ]),
+        ])
+        .into(),
         search: OneClaim,
         writer: Tier::Lite,
     };
@@ -216,7 +217,8 @@ async fn a_saved_claim_repairs_a_crossed_out_line() {
     let team = Team {
         models: models(vec![
             json!({ "lines": [{ "id": "l1", "text": "new", "claims": ["b"] }] }),
-        ]),
+        ])
+        .into(),
         search: NothingNew,
         writer: Tier::Lite,
     };
@@ -258,7 +260,8 @@ async fn a_source_found_retracted_gets_its_lines_repaired() {
                 { "id": "l2", "text": "new", "claims": ["b"] },
             ] }),
             json!({ "links": [] }),
-        ]),
+        ])
+        .into(),
         search: NowRetracted,
         writer: Tier::Lite,
     };
@@ -297,7 +300,8 @@ async fn a_line_with_another_source_left_is_not_rewritten() {
         models: models(vec![
             json!({ "lines": [{ "id": "l2", "text": "new", "claims": ["b"] }] }),
             json!({ "links": [] }),
-        ]),
+        ])
+        .into(),
         search: NothingNew,
         writer: Tier::Lite,
     };

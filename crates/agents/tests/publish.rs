@@ -68,6 +68,7 @@ fn finished() -> Run {
             id: id.into(),
             title: id.into(),
             retracted: false,
+            ..Source::default()
         })
         .into();
     run.claims = vec![claim("x", "doi-a"), claim("y", "doi-b")];
@@ -167,6 +168,7 @@ fn three() -> Run {
         id: "doi-c".into(),
         title: "c".into(),
         retracted: false,
+        ..Source::default()
     });
     run.claims.push(claim("z", "doi-c"));
     run

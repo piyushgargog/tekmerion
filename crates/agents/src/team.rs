@@ -1,6 +1,7 @@
 //! Puts the agents behind the loop's steps.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use crate::record::{Claim, Source};
 use crate::run::{Run, Stage, Steps};
@@ -15,7 +16,8 @@ pub trait Search: Send + Sync {
 }
 
 pub struct Team<T: Transport, S> {
-    pub models: Models<T>,
+    /// Shared with the search step, so limits are counted in one place.
+    pub models: Arc<Models<T>>,
     pub search: S,
     /// Flash has only 20 free requests a day, so use Lite while building.
     pub writer: Tier,

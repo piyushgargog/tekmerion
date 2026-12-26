@@ -3,8 +3,13 @@
 use std::future::Future;
 use std::time::Duration;
 
+use reqwest::redirect::Policy;
+
+use crate::text::allowed;
+
 /// Larger downloads are refused. Papers are far smaller than this.
 const MAX_BYTES: usize = 20 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 10;
 
 pub struct Page {
     pub status: u16,
@@ -26,6 +31,14 @@ impl Web {
         reqwest::Client::builder()
             .user_agent("tekmerion/0.1 (https://github.com/piyushgargog/tekmerion)")
             .timeout(Duration::from_secs(30))
+            // A page may not send us on to an address on our own network.
+            .redirect(Policy::custom(|to| {
+                if to.previous().len() >= MAX_REDIRECTS || !allowed(to.url().as_str()) {
+                    to.stop()
+                } else {
+                    to.follow()
+                }
+            }))
             .build()
             .map(Self)
             .map_err(|e| e.to_string())

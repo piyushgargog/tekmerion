@@ -68,6 +68,7 @@ fn finished() -> Run {
             id: id.into(),
             title: id.into(),
             retracted: false,
+            ..Source::default()
         })
         .into();
     run.claims = vec![claim("a"), claim("b")];
@@ -83,7 +84,8 @@ async fn a_line_nothing_backs_does_not_stand() {
         models: models(vec![
             json!({ "lines": [{ "id": "l2", "text": "", "claims": [] }] }),
             json!({ "links": [{ "id": "l2", "rests_on": ["l1"] }] }),
-        ]),
+        ])
+        .into(),
         search: Nothing,
         writer: Tier::Lite,
     };
