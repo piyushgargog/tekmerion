@@ -47,6 +47,29 @@ A paper that was found but not used stays in the report, with no claims. The rea
 - `TEKMERION_ALERT_URL` is a Slack or Discord webhook that hears about failures. The log and the alerts hold fixed words and a job's id, never a user's text or a key.
 - `TEKMERION_WRITER=flash` writes with the better model, which has 20 free requests a day.
 
+## Checking again after a report is done
+
+Once a day every paper with a DOI, in every saved report, is looked up in Crossref again. What it finds goes into the report, so the lines change as they do after any retraction. If Crossref can't be reached at all, it tries again every hour.
+
+When a paper was retracted, its user gets one email. It names the lines that no longer stand. The same retraction is never mailed twice. For a private draft the email has only the line numbers, because an email passes through other companies.
+
+| Method and path | Body |
+|---|---|
+| `GET /api/news`: retractions found after the user's reports were made | |
+| `GET /api/mail`, `PUT /api/mail`: whether the user gets these emails | `on` |
+| `GET /api/mail/off?key=`: the link in the email, a page with one button | |
+| `POST /api/mail/off?key=`: turns them off without signing in | |
+
+Emails need three settings. Without them the check still runs, and the news is only on the website.
+
+| Setting | Example |
+|---|---|
+| `TEKMERION_SMTP` | `smtps://user:password@smtp.example.com`. It is a secret, so it goes in `.env` |
+| `TEKMERION_MAIL_FROM` | `Tekmerion <hello@example.com>` |
+| `TEKMERION_URL` | The website's address, for the links |
+
+A saved run is a copy of the past, so it is not checked again.
+
 ## Backups
 
 - Once a day the whole database is copied to `backups/tekmerion-<day>.db`, and checked. Seven are kept. A failure goes to the alerts.
