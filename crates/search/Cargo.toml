@@ -1,0 +1,18 @@
+[package]
+name = "search"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+agents = { version = "0.1.0", path = "../agents" }
+html2text = "0.17.4"
+pdf-extract = "0.12.1"
+regex = "1"
+reqwest = "0.13.5"
+roxmltree = "0.21.3"
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", features = ["macros", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1.55.0", features = ["macros", "rt", "test-util"] }
