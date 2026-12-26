@@ -68,7 +68,7 @@ An error looks like `{ "error": "there is no claim c9" }`.
 - `standing` is worked out each time from what is saved, so it is never out of date. The rule is in `crates/core/src/judge.rs`.
 - A line's text never changes. A new wording is saved next to it as a suggestion.
 - Every change adds a row to the log. The database refuses to edit those rows, and deletes them only together with the whole report.
-- Deleting a report deletes the draft, the quotes, the log and what the agents saved while they worked on it, and overwrites the space they took in the file. A saved run that someone downloaded is theirs to delete.
+- Deleting a report deletes the draft, the quotes, the log and what the agents saved while they worked on it, and overwrites the space they took in the file. A saved run that someone downloaded is theirs to delete. Backups keep it for up to 7 days.
 
 ## Saved runs
 
@@ -97,6 +97,6 @@ We stay on SQLite for the pilot.
 
 - One program on one computer writes to it, and 10 students make far fewer changes than it can take.
 - There is nothing else to install or run, so `cargo start` stays one command, and the finale works without internet.
-- A backup is one file.
+- A backup is one file. `crates/app` makes one every day.
 
 We move to PostgreSQL when we need more than one server, or when changes have to wait for each other. The tables are plain SQL, but the triggers, the times and the overwriting of deleted text would have to be done again.

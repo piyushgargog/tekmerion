@@ -4,6 +4,7 @@
 //! Whatever comes in over HTTP is logged as the user.
 
 mod accounts;
+mod backup;
 mod jobs;
 mod store;
 
@@ -23,6 +24,7 @@ use tekmerion_core::{
 };
 
 pub use accounts::User;
+pub use backup::restore;
 pub use jobs::{Job, JobKind, JobState};
 pub use store::{Entry, Error, SavedRun, Store, Summary, Who};
 

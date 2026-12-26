@@ -32,7 +32,7 @@ pub struct Setup<T, H> {
     /// The AI providers don't train on what we send. Only then may a draft go
     /// to them.
     pub private_ai: bool,
-    pub alerts: Alerts,
+    pub alerts: Arc<Alerts>,
 }
 
 pub struct Jobs<T: Transport, H> {
@@ -41,7 +41,7 @@ pub struct Jobs<T: Transport, H> {
     team: Team<Metered<T>, Researcher<H, Metered<T>>>,
     limits: Limits,
     private_ai: bool,
-    alerts: Alerts,
+    alerts: Arc<Alerts>,
     slots: Semaphore,
     going: Mutex<HashMap<String, AbortHandle>>,
 }
