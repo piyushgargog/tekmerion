@@ -6,7 +6,7 @@
 mod store;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Path, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -18,12 +18,16 @@ use tekmerion_core::{
     Source, Standing, Suggestion,
 };
 
-pub use store::{Entry, Error, Store, Summary, Who};
+pub use store::{Entry, Error, SavedRun, Store, Summary, Who};
+
+/// In bytes. Other requests stay at the usual 2 MB.
+const MAX_SAVED_RUN: usize = 32 * 1024 * 1024;
 
 pub fn app(store: Store) -> Router {
     let report = Router::new()
         .route("/", get(get_report))
         .route("/log", get(get_log))
+        .route("/saved-run", get(save_run))
         .route("/standing", get(get_standing))
         .route("/sources", post(add_source))
         .route("/sources/{item}/notice", put(set_notice))
@@ -38,6 +42,10 @@ pub fn app(store: Store) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/api/reports", get(list_reports).post(create_report))
+        .route(
+            "/api/saved-runs",
+            post(open_run).layer(DefaultBodyLimit::max(MAX_SAVED_RUN)),
+        )
         .nest("/api/reports/{report}", report)
         .with_state(store)
 }
@@ -145,8 +153,29 @@ async fn create_report(State(s): State<Store>, Body(new): Body<NewReport>) -> Ma
     make(s, move |s| s.create(new.kind, &new.title, Who::User)).await
 }
 
-async fn get_report(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Report>> {
-    Ok(Json(run(s, move |s| s.get(&id)).await?))
+#[derive(Deserialize)]
+struct At {
+    at: Option<i64>,
+}
+
+async fn get_report(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+    Query(q): Query<At>,
+) -> Result<Json<Report>> {
+    let work = move |s: Store| match q.at {
+        Some(n) => s.get_at(&id, n),
+        None => s.get(&id),
+    };
+    Ok(Json(run(s, work).await?))
+}
+
+async fn save_run(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<SavedRun>> {
+    Ok(Json(run(s, move |s| s.save_run(&id)).await?))
+}
+
+async fn open_run(State(s): State<Store>, Body(file): Body<SavedRun>) -> Made<Report> {
+    make(s, move |s| s.open_run(&file, Who::User)).await
 }
 
 async fn get_log(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Vec<Entry>>> {

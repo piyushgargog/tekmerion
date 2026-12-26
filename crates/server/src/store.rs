@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tekmerion_core::{
     Claim, Kind, Line, LinkedBy, Links, NewClaim, NewLine, NewSource, Notice, Problem, Report,
@@ -15,9 +15,10 @@ use tekmerion_core::{
 };
 
 /// Run in order, each one once. To change the tables, add a step at the end.
-const STEPS: [&str; 2] = [
+const STEPS: [&str; 3] = [
     include_str!("schema.sql"),
     "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
+    "ALTER TABLE reports ADD COLUMN saved_run TEXT;",
 ];
 
 #[derive(Debug)]
@@ -87,17 +88,33 @@ pub struct Summary {
     pub kind: Kind,
     pub title: String,
     pub created_at: String,
+    pub saved_run: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub n: i64,
     pub at: String,
     pub who: String,
     pub action: String,
     pub target: String,
+    /// The whole item after the change.
     pub detail: Value,
 }
+
+/// A report and everything that happened to it, as one file. It has no keys in
+/// it, but it does have the user's text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedRun {
+    /// Goes up when the shape of this file changes.
+    pub version: u32,
+    pub saved_at: String,
+    pub report: Report,
+    pub log: Vec<Entry>,
+}
+
+const SAVED_RUN_VERSION: u32 = 1;
 
 #[derive(Clone)]
 pub struct Store(Arc<Mutex<Connection>>);
@@ -135,10 +152,7 @@ impl Store {
         self.write(|tx| {
             let id = uuid::Uuid::new_v4().to_string();
             let report = Report::new(id, kind, title, &now(tx)?)?;
-            tx.execute(
-                "INSERT INTO reports (id, kind, title, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![report.id, word(&kind)?, report.title, report.created_at],
-            )?;
+            insert_report(tx, &report)?;
             log(tx, &report.id, who, "report_created", &report.id, &report)?;
             Ok(report)
         })
@@ -147,14 +161,16 @@ impl Store {
     /// Newest first.
     pub fn list(&self) -> Result<Vec<Summary>> {
         let db = self.db();
-        let mut query =
-            db.prepare("SELECT id, kind, title, created_at FROM reports ORDER BY rowid DESC")?;
+        let mut query = db.prepare(
+            "SELECT id, kind, title, created_at, saved_run FROM reports ORDER BY rowid DESC",
+        )?;
         let rows = query.query_map([], |r| {
             Ok(Summary {
                 id: r.get(0)?,
                 kind: unword(r, 1)?,
                 title: r.get(2)?,
                 created_at: r.get(3)?,
+                saved_run: r.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -169,20 +185,77 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         load(&tx, id)?;
-        let mut query = tx.prepare(
-            "SELECT n, at, who, action, target, detail FROM log WHERE report_id = ?1 ORDER BY n",
-        )?;
-        let rows = query.query_map([id], |r| {
-            Ok(Entry {
-                n: r.get(0)?,
-                at: r.get(1)?,
-                who: r.get(2)?,
-                action: r.get(3)?,
-                target: r.get(4)?,
-                detail: json(r, 5)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        entries(&tx, id)
+    }
+
+    /// The report as it was after row `n` of its log.
+    pub fn get_at(&self, id: &str, n: i64) -> Result<Report> {
+        let mut log = self.log(id)?;
+        log.retain(|e| e.n <= n);
+        replay(&log)?.ok_or_else(|| Problem::NotFound(format!("log row {n}")).into())
+    }
+
+    /// Adds a row about something an agent did that changed nothing, such as a
+    /// search.
+    pub fn note(&self, report: &str, who: Who, what: &str) -> Result<()> {
+        self.write(|tx| {
+            load(tx, report)?;
+            log(tx, report, who, "step", report, &what)
+        })
+    }
+
+    pub fn save_run(&self, id: &str) -> Result<SavedRun> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        Ok(SavedRun {
+            version: SAVED_RUN_VERSION,
+            saved_at: now(&tx)?,
+            report: load(&tx, id)?,
+            log: entries(&tx, id)?,
+        })
+    }
+
+    /// Opens a saved run as a new report, marked as saved. Needs no network.
+    pub fn open_run(&self, run: &SavedRun, who: Who) -> Result<Report> {
+        if run.version != SAVED_RUN_VERSION {
+            let why = format!("this program can't open version {} files", run.version);
+            return Err(Problem::Invalid(why).into());
+        }
+        let again = replay(&run.log).ok().flatten();
+        let same = again.is_some_and(|r| {
+            (&r.sources, &r.claims, &r.lines)
+                == (&run.report.sources, &run.report.claims, &run.report.lines)
+        });
+        if !same {
+            let why = "the log in this file does not lead to its report".to_string();
+            return Err(Problem::Invalid(why).into());
+        }
+        self.write(|tx| {
+            let id = uuid::Uuid::new_v4().to_string();
+            let report = Report::rebuild(id, &run.report, &run.saved_at)?;
+            insert_report(tx, &report)?;
+            for s in &report.sources {
+                s.save(tx, &report.id)?;
+            }
+            for c in &report.claims {
+                c.save(tx, &report.id)?;
+            }
+            for l in &report.lines {
+                l.save(tx, &report.id)?;
+            }
+            for e in &run.log {
+                add_row(tx, &report.id, e)?;
+            }
+            log(
+                tx,
+                &report.id,
+                who,
+                "saved_run_opened",
+                &report.id,
+                &run.saved_at,
+            )?;
+            Ok(report)
+        })
     }
 
     pub fn add_source(&self, report: &str, new: NewSource, who: Who) -> Result<Source> {
@@ -406,7 +479,7 @@ impl Item for Line {
 fn load(tx: &Transaction, id: &str) -> Result<Report> {
     let mut report = tx
         .query_row(
-            "SELECT kind, title, created_at FROM reports WHERE id = ?1",
+            "SELECT kind, title, created_at, saved_run FROM reports WHERE id = ?1",
             [id],
             |r| {
                 Ok(Report {
@@ -414,6 +487,7 @@ fn load(tx: &Transaction, id: &str) -> Result<Report> {
                     kind: unword(r, 0)?,
                     title: r.get(1)?,
                     created_at: r.get(2)?,
+                    saved_run: r.get(3)?,
                     sources: Vec::new(),
                     claims: Vec::new(),
                     lines: Vec::new(),
@@ -508,19 +582,90 @@ fn log(
     target: &str,
     detail: &impl Serialize,
 ) -> Result<()> {
+    let entry = Entry {
+        n: 0,
+        at: now(tx)?,
+        who: who.name().to_string(),
+        action: action.to_string(),
+        target: target.to_string(),
+        detail: serde_json::to_value(detail)?,
+    };
+    add_row(tx, report, &entry)
+}
+
+/// The row gets its own number, whatever `entry.n` says.
+fn add_row(tx: &Transaction, report: &str, entry: &Entry) -> Result<()> {
     tx.execute(
         "INSERT INTO log (report_id, at, who, action, target, detail)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             report,
-            now(tx)?,
-            who.name(),
-            action,
-            target,
-            serde_json::to_string(detail)?
+            entry.at,
+            entry.who,
+            entry.action,
+            entry.target,
+            entry.detail.to_string()
         ],
     )?;
     Ok(())
+}
+
+fn insert_report(tx: &Transaction, report: &Report) -> Result<()> {
+    tx.execute(
+        "INSERT INTO reports (id, kind, title, created_at, saved_run) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            report.id,
+            word(&report.kind)?,
+            report.title,
+            report.created_at,
+            report.saved_run
+        ],
+    )?;
+    Ok(())
+}
+
+fn entries(tx: &Transaction, id: &str) -> Result<Vec<Entry>> {
+    let mut query = tx.prepare(
+        "SELECT n, at, who, action, target, detail FROM log WHERE report_id = ?1 ORDER BY n",
+    )?;
+    let rows = query.query_map([id], |r| {
+        Ok(Entry {
+            n: r.get(0)?,
+            at: r.get(1)?,
+            who: r.get(2)?,
+            action: r.get(3)?,
+            target: r.get(4)?,
+            detail: json(r, 5)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Makes the report again from its log. `None` if the log has no first row.
+fn replay(log: &[Entry]) -> Result<Option<Report>> {
+    fn put<T: Item + DeserializeOwned>(items: &mut Vec<T>, detail: &Value) -> Result<()> {
+        let new = T::deserialize(detail)?;
+        match items.iter_mut().find(|old| old.id() == new.id()) {
+            Some(old) => *old = new,
+            None => items.push(new),
+        }
+        Ok(())
+    }
+    let mut report: Option<Report> = None;
+    for entry in log {
+        match (entry.action.as_str(), &mut report) {
+            ("report_created", None) => report = Some(Report::deserialize(&entry.detail)?),
+            ("step" | "saved_run_opened", _) => {}
+            (_, Some(r)) => match entry.target.get(..1) {
+                Some("s") => put(&mut r.sources, &entry.detail)?,
+                Some("c") => put(&mut r.claims, &entry.detail)?,
+                Some("l") => put(&mut r.lines, &entry.detail)?,
+                _ => {}
+            },
+            (_, None) => {}
+        }
+    }
+    Ok(report)
 }
 
 fn now(tx: &Transaction) -> Result<String> {
