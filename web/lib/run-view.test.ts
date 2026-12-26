@@ -36,3 +36,17 @@ test("a stuck run says what went wrong", () => {
   const stuck = { ...steps[1], state: { ask_user: { stage: "search" as const, problem: "no paper found" } } };
   assert.deepEqual(describe(stuck), { active: ["Discovery", "Extractor"], headline: "Stuck, and needs you.", items: ["no paper found"] });
 });
+
+test("the Writer counts only claims it may use", () => {
+  const writing = steps[3];
+  const [a, b, c, ...rest] = writing.claims;
+  const run = {
+    ...writing,
+    // (1) is retracted and (2) is crossed out; one claim from (3) failed its check and one was never checked.
+    sources: writing.sources.map((s) => ({ ...s, retracted: s.id === "1" })),
+    crossed_out: ["2"],
+    claims: [a, b, { ...c, review: { verdict: "not_supported" as const, origin: null, disputed_by: [] } }, { ...rest[0], review: null }, rest[1]],
+  };
+  assert.equal(describe(run).headline, "Writing from 1 checked claim");
+  assert.deepEqual(describe(run).items, [rest[1].text]);
+});

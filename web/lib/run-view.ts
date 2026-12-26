@@ -1,6 +1,6 @@
 // Turns saved steps into what the screen says. It reads only the run, so a live run,
 // a saved run and the mock all play the same way.
-import type { Run, RunLine, RunSource, Stage } from "./run.ts";
+import type { Run, RunClaim, RunLine, RunSource, Stage } from "./run.ts";
 
 export const AGENTS = ["Planner", "Discovery", "Extractor", "Skeptic", "Writer", "Analyst"] as const;
 export type Agent = (typeof AGENTS)[number];
@@ -11,6 +11,13 @@ export type Moment = { active: Agent[]; headline: string; items: string[] };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const numbers = (run: Run, ids: string[]) => ids.map((id) => run.lines.findIndex((l) => l.id === id) + 1).join(", ");
+
+// The claims the Writer may use: supported by their quote, from a source that is neither retracted nor crossed
+// out. The same rule as usable() in crates/agents/src/writer.rs.
+export function usableClaims(run: Run): RunClaim[] {
+  const out = new Set([...run.crossed_out, ...run.sources.filter((s) => s.retracted).map((s) => s.id)]);
+  return run.claims.filter((c) => c.review?.verdict === "supported" && !out.has(c.source_id));
+}
 
 export function describe(run: Run): Moment {
   const { state } = run;
@@ -35,10 +42,11 @@ export function describe(run: Run): Moment {
         items: open.map((c) => c.text),
       };
     }
-    case "write":
-      return repairing
-        ? { active: WHO.write, headline: `Rewriting line ${numbers(run, run.repair)}`, items: run.targets }
-        : { active: WHO.write, headline: `Writing from ${plural(run.claims.length, "checked claim")}`, items: run.claims.map((c) => c.text) };
+    case "write": {
+      if (repairing) return { active: WHO.write, headline: `Rewriting line ${numbers(run, run.repair)}`, items: run.targets };
+      const claims = usableClaims(run);
+      return { active: WHO.write, headline: `Writing from ${plural(claims.length, "checked claim")}`, items: claims.map((c) => c.text) };
+    }
     case "link":
       return { active: WHO.link, headline: "Mapping what each line rests on", items: run.lines.map((l) => l.text) };
   }
