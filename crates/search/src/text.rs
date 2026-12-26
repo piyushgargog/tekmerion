@@ -1,14 +1,20 @@
 //! Turns a downloaded PDF or web page into plain text.
 
+use std::time::Duration;
+
 use html2text::render::TrivialDecorator;
+use tokio::task::spawn_blocking;
+use tokio::time::timeout;
 
 use crate::http::{Fetch, Page};
 
 /// Wide enough that lines are not wrapped inside a sentence.
 const WIDTH: usize = 10_000;
+/// Some PDFs keep the reader busy for good.
+const MAX_READING: Duration = Duration::from_secs(30);
 
 /// Only public web addresses. Links come from search results, so they are not trusted.
-fn allowed(url: &str) -> bool {
+pub(crate) fn allowed(url: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -31,7 +37,11 @@ pub async fn read(http: &impl Fetch, url: &str) -> Result<String, String> {
     if page.status != 200 {
         return Err(format!("the page answered {}", page.status));
     }
-    let text = convert(&page)?;
+    // Off the threads that answer other people's requests.
+    let text = timeout(MAX_READING, spawn_blocking(move || convert(&page)))
+        .await
+        .map_err(|_| "the page took too long to read")?
+        .map_err(|_| "the page could not be read")??;
     if text.trim().is_empty() {
         return Err("the page holds no text".into());
     }

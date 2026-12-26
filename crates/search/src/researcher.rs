@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use agents::{Claim, Error, Models, Search, Source, Transport};
+use tekmerion_core::Notice;
 
 use crate::discovery::Discovery;
 use crate::extract::extract;
 use crate::http::Fetch;
 use crate::paper::Paper;
-use crate::retraction::{Crossref, Status};
+use crate::retraction::{Crossref, Status, Why};
 use crate::text;
 
 /// Flash Lite has 500 free requests a day, and each paper takes one.
@@ -49,6 +50,8 @@ impl<H: Fetch, T: Transport> Researcher<H, T> {
     }
 
     async fn claims(&self, paper: &Paper, id: &str) -> Result<Vec<Claim>, Error> {
+        // From an earlier search, when it may not have opened.
+        self.reasons.lock().unwrap().remove(id);
         let mut last_err = None;
         for url in paper.pdf.iter().chain([&paper.link]) {
             match text::read(&self.http, url).await {
@@ -107,13 +110,17 @@ impl<H: Fetch, T: Transport> Search for Researcher<H, T> {
                 if status == Status::Notice {
                     continue;
                 }
+                let mut problem = None;
                 if !retracted {
                     match self.claims(&paper, &id).await {
-                        Ok(found) => claims.extend(found),
+                        Ok(found) => {
+                            claims.extend(found);
+                            problem = self.reason(&id);
+                        }
                         // One bad answer does not sink the other papers.
                         Err(e @ (Error::BadReply(_) | Error::Api(_))) => {
+                            problem = Some("opened, but the AI could not read it".to_string());
                             failed = Some(e);
-                            continue;
                         }
                         Err(e) => return Err(e),
                     }
@@ -122,12 +129,30 @@ impl<H: Fetch, T: Transport> Search for Researcher<H, T> {
                     id,
                     title: paper.title,
                     retracted,
+                    notice: notice(status),
+                    authors: paper.authors,
+                    year: paper.year.map(i32::from),
+                    doi: paper.doi,
+                    url: Some(paper.link),
+                    problem,
                 });
             }
         }
         match failed {
-            Some(error) if sources.is_empty() => Err(error),
+            Some(error) if sources.iter().all(|s| s.problem.is_some()) => Err(error),
             _ => Ok((sources, claims)),
         }
+    }
+}
+
+/// The same answer in the words of the claim record.
+fn notice(status: Status) -> Notice {
+    match status {
+        Status::Retracted => Notice::Retracted,
+        Status::Concern => Notice::Concern,
+        Status::Corrected => Notice::Corrected,
+        Status::Clear => Notice::NoneFound,
+        Status::NotChecked(Why::NotInCrossref) => Notice::NotFound,
+        Status::Notice | Status::NotChecked(_) => Notice::NotChecked,
     }
 }

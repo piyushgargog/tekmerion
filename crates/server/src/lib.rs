@@ -4,6 +4,7 @@
 //! Whatever comes in over HTTP is logged as the user.
 
 mod accounts;
+mod jobs;
 mod store;
 
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use tekmerion_core::{
 };
 
 pub use accounts::User;
+pub use jobs::{Job, JobKind, JobState};
 pub use store::{Entry, Error, SavedRun, Store, Summary, Who};
 
 /// In bytes. Other requests stay at the usual 2 MB.
@@ -43,6 +45,13 @@ impl FromRef<AppState> for Store {
 /// `https`: whether people reach it over https. The sign-in cookie is then
 /// never sent without it.
 pub fn app(store: Store, https: bool) -> Router {
+    app_with(store, https, Router::new())
+}
+
+/// The same with `more` routes, which also need a session. Their handlers get
+/// the [`User`] as an extension, and `{report}` in a path is always the user's
+/// own report. They check any other id themselves.
+pub fn app_with(store: Store, https: bool, more: Router) -> Router {
     let state = AppState {
         store,
         guard: accounts::Guard::new(),
@@ -72,6 +81,7 @@ pub fn app(store: Store, https: bool) -> Router {
             post(open_run).layer(DefaultBodyLimit::max(MAX_SAVED_RUN)),
         )
         .nest("/api/reports/{report}", report)
+        .merge(more.with_state(()))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             accounts::signed_in,
@@ -108,7 +118,7 @@ impl IntoResponse for Error {
 }
 
 /// A JSON body. A bad one gets the same kind of error as everything else.
-struct Body<T>(T);
+pub struct Body<T>(pub T);
 
 impl<S: Send + Sync, T> FromRequest<S> for Body<T>
 where
@@ -134,11 +144,11 @@ where
     }
 }
 
-type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, Error>;
 type Made<T> = Result<(StatusCode, Json<T>)>;
 
 /// SQLite blocks, so it runs away from the threads that answer requests.
-async fn run<T: Send + 'static>(
+pub async fn run<T: Send + 'static>(
     store: Store,
     work: impl FnOnce(Store) -> Result<T> + Send + 'static,
 ) -> Result<T> {

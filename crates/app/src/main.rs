@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use server::{Store, app};
+use agents::{Http, Keys, Tier, setting};
+use app::{Alerts, Jobs, Limits, Setup, router};
+use search::Web;
+use server::Store;
 use tokio::process::{Child, Command};
 
 type Failed = Box<dyn std::error::Error>;
@@ -12,20 +15,46 @@ async fn main() -> Result<(), Failed> {
         Some("--web") => true,
         Some(other) => return Err(format!("unknown option {other}. The only one is --web").into()),
     };
-    let var = |name: &str, or: &str| std::env::var(name).unwrap_or_else(|_| or.to_string());
+    let var = |name: &str, or: &str| setting(name).unwrap_or_else(|| or.to_string());
     // Only this computer can reach it.
     let address = var("TEKMERION_ADDR", "127.0.0.1:4000");
     let file = var("TEKMERION_DB", "tekmerion.db");
 
     let https = var("TEKMERION_HTTPS", "") == "1";
 
+    // The backend goes first, because it makes the table for the runs.
     let store = Store::open(&file)?;
+    let runs = agents::Store::open(&file)?;
+    let usual = Limits::default();
+    let setup = Setup {
+        ai: Http::default(),
+        keys: Keys::from_env(),
+        web: Web::new()?,
+        openalex_key: setting("OPENALEX_API_KEY"),
+        writer: match var("TEKMERION_WRITER", "lite").as_str() {
+            "lite" => Tier::Lite,
+            "flash" => Tier::Flash,
+            other => return Err(format!("TEKMERION_WRITER is lite or flash, not {other}").into()),
+        },
+        limits: Limits {
+            report: var("TEKMERION_REPORT_TOKENS", &usual.report.to_string()).parse()?,
+            day: var("TEKMERION_DAY_TOKENS", &usual.day.to_string()).parse()?,
+        },
+        private_ai: var("TEKMERION_PRIVATE_AI", "") == "1",
+        alerts: Alerts::new(setting("TEKMERION_ALERT_URL")),
+    };
+    let jobs = Jobs::new(store.clone(), runs, setup);
     let listener = tokio::net::TcpListener::bind(&address)
         .await
         .map_err(|e| format!("cannot use {address}: {e}"))?;
     println!("Backend: http://{address}, saving to {file}");
+    // Only now, so a second copy of the program doesn't do the work twice.
+    match jobs.recover()? {
+        0 => {}
+        left => println!("Carrying on with {left} unfinished runs"),
+    }
 
-    let backend = axum::serve(listener, app(store, https)).with_graceful_shutdown(async {
+    let backend = axum::serve(listener, router(store, https, jobs)).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
     });
     if !web {
@@ -42,7 +71,7 @@ async fn main() -> Result<(), Failed> {
 async fn start_website(address: &str) -> Result<Child, Failed> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
     if !folder.join("package.json").exists() {
-        return Err("there is no website in web/ yet. Use `cargo run -p server`".into());
+        return Err("there is no website in web/ yet. Use `cargo run -p app`".into());
     }
     let npm = || {
         let mut command = Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });

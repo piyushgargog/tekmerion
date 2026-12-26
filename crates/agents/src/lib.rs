@@ -22,7 +22,7 @@ use tokio::time::sleep;
 pub use analyst::{Score, correct, link, score, sources_of};
 pub use limit::{Limiter, Limits};
 pub use planner::plan;
-pub use publish::{publish, suggest_repairs};
+pub use publish::{Proof, find_proof, publish, publish_for, suggest_repairs};
 pub use record::{Claim, Line, LinkedBy, Review, Source, Verdict};
 pub use run::{Run, Stage, State, Steps, advance};
 pub use skeptic::review;
@@ -109,18 +109,20 @@ pub struct Keys {
 impl Keys {
     /// Real environment variables win over the `.env` file in this folder.
     pub fn from_env() -> Self {
-        let file = std::fs::read_to_string(".env").unwrap_or_default();
-        let get = |name: &str| {
-            std::env::var(name)
-                .ok()
-                .filter(|v| !v.is_empty())
-                .or_else(|| env_value(&file, name))
-        };
         Self {
-            gemini: get("GEMINI_API_KEY"),
-            groq: get("GROQ_API_KEY"),
+            gemini: setting("GEMINI_API_KEY"),
+            groq: setting("GROQ_API_KEY"),
         }
     }
+}
+
+/// A setting from the environment, or else from the `.env` file in this folder.
+pub fn setting(name: &str) -> Option<String> {
+    let file = || std::fs::read_to_string(".env").unwrap_or_default();
+    std::env::var(name)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| env_value(&file(), name))
 }
 
 fn env_value(file: &str, name: &str) -> Option<String> {

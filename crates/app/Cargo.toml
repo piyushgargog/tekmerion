@@ -1,0 +1,22 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+agents = { path = "../agents" }
+axum = "0.8.9"
+reqwest = { version = "0.13.5", features = ["json"] }
+search = { path = "../search" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+server = { path = "../server" }
+tekmerion-core = { path = "../core" }
+tokio = { version = "1.55.0", features = ["macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+tokio = { version = "1.55.0", features = ["test-util"] }
+tower = { version = "0.5.3", features = ["util"] }

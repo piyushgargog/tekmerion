@@ -33,6 +33,7 @@ impl Search for MadeUp {
                 id: format!("made-up-{}", r.0),
                 title: format!("Made-up source {}", r.0),
                 retracted: false,
+                ..Source::default()
             })
             .collect();
         let claims = rows
@@ -52,7 +53,7 @@ impl Search for MadeUp {
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     let team = Team {
-        models: Models::new(Http::default(), Keys::from_env()),
+        models: Models::new(Http::default(), Keys::from_env()).into(),
         search: MadeUp,
         writer: Tier::Lite,
     };

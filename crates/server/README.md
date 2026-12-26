@@ -3,11 +3,11 @@
 Keeps the claim record in SQLite and serves it as JSON. The types and rules are in `crates/core/src/lib.rs`, and `crates/core/example-report.json` is a full report.
 
 ```sh
-cargo run -p server   # only the backend
-cargo start           # the backend and the website in web/
+cargo run -p app   # only the backend
+cargo start        # the backend and the website in web/
 ```
 
-`cargo start` needs Node.js, and installs the website's packages the first time. It gives the website the backend's address in `TEKMERION_BACKEND`.
+The program itself is in `crates/app`, which adds the routes for the agents. `cargo start` needs Node.js, and installs the website's packages the first time. It gives the website the backend's address in `TEKMERION_BACKEND`.
 
 The backend runs on `http://127.0.0.1:4000` and saves to `tekmerion.db` in the folder you start it from. Set `TEKMERION_ADDR` and `TEKMERION_DB` to change that. Behind https, also set `TEKMERION_HTTPS=1`, so the sign-in cookie is never sent without it.
 
@@ -68,7 +68,7 @@ An error looks like `{ "error": "there is no claim c9" }`.
 - `standing` is worked out each time from what is saved, so it is never out of date. The rule is in `crates/core/src/judge.rs`.
 - A line's text never changes. A new wording is saved next to it as a suggestion.
 - Every change adds a row to the log. The database refuses to edit those rows, and deletes them only together with the whole report.
-- Deleting a report deletes the draft, the quotes and the log, and overwrites the space they took in the file. A saved run that someone downloaded is theirs to delete.
+- Deleting a report deletes the draft, the quotes, the log and what the agents saved while they worked on it, and overwrites the space they took in the file. A saved run that someone downloaded is theirs to delete.
 
 ## Saved runs
 
@@ -86,7 +86,7 @@ For a step that changes nothing, such as a search with no results, call `store.n
 
 ## Private drafts and AI
 
-Nothing in this crate sends text to an AI. When the draft check (#32) is connected, a report with `kind: draft` may only go to a provider that doesn't train on it. Checked on 26 December 2026:
+Nothing in this crate sends text to an AI. `crates/app` does, and it refuses a report with `kind: draft` unless `TEKMERION_PRIVATE_AI=1`. The draft check (#32) must ask the same. A draft may only go to a provider that doesn't train on it. Checked on 26 December 2026:
 
 - **Gemini:** on the free tier, Google uses the text to improve its products and people may read it. On the paid tier it doesn't. Paid means that the key's Cloud project has an active billing account ([terms](https://ai.google.dev/gemini-api/terms)).
 - **Groq:** may not train on what we send, on any tier. It can keep logs for up to 30 days, unless Zero Data Retention is turned on in its settings ([your data](https://console.groq.com/docs/your-data), [agreement](https://console.groq.com/docs/legal/services-agreement)).

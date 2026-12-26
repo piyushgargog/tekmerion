@@ -21,7 +21,9 @@ impl Store {
 
     fn setup(db: Connection) -> Result<Self, Error> {
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
+            // A run holds the user's text, so what is replaced is overwritten too.
+            "PRAGMA secure_delete = ON;
+             CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
         )
         .map_err(failed)?;
         Ok(Self(Mutex::new(db)))
