@@ -18,12 +18,12 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 | Cross-out page (`prototype/`) | Works. The report in it was written by hand from real papers. No AI runs in it. |
 | Draft check (`prototype/`) | Works. Paste text with numbered citations, and it looks up each DOI in Crossref for a retraction. No AI runs in it. |
 | Agents (`crates/agents`) | Built and tested, but not connected to the app. So far they have only run on sources we made up or quotes we picked by hand. |
-| Claim record (`crates/core`, `crates/server`) | Saves reports, sources, claims and lines, and has an API. The agents and the website don't use it yet. |
-| Search, cross-out rule in the backend, website | Not in `main` yet |
+| Claim record (`crates/core`, `crates/server`) | Saves reports, sources, claims and lines, and has an API. It also works out what falls when a source is crossed out. The agents and the website don't use it yet. |
+| Search, website | Not in `main` yet |
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
 
-The rule that decides what falls is the `judge` function in `prototype/report.js`.
+The rule that decides what falls is in `crates/core/src/judge.rs`. The prototype has its own, simpler copy in `prototype/report.js`.
 
 ## Where this is going
 

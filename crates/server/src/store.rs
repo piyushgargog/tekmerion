@@ -14,8 +14,11 @@ use tekmerion_core::{
     Review, Source, Suggestion,
 };
 
-const SCHEMA: &str = include_str!("schema.sql");
-const SCHEMA_VERSION: i64 = 1;
+/// Run in order, each one once. To change the tables, add a step at the end.
+const STEPS: [&str; 2] = [
+    include_str!("schema.sql"),
+    "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
+];
 
 #[derive(Debug)]
 pub enum Error {
@@ -113,18 +116,17 @@ impl Store {
             "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
-            0 => {
-                tx.execute_batch(SCHEMA)?;
-                tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            }
-            SCHEMA_VERSION => {}
-            other => {
-                return Err(Error::Database(format!(
-                    "this file has version {other}, and this program knows only {SCHEMA_VERSION}"
-                )));
-            }
+        let done: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let Some(left) = STEPS.get(done as usize..) else {
+            return Err(Error::Database(format!(
+                "this file has version {done}, and this program knows only {}",
+                STEPS.len()
+            )));
+        };
+        for step in left {
+            tx.execute_batch(step)?;
         }
+        tx.pragma_update(None, "user_version", STEPS.len() as u32)?;
         tx.commit()?;
         Ok(Self(Arc::new(Mutex::new(db))))
     }
@@ -251,6 +253,11 @@ impl Store {
         })
     }
 
+    pub fn drop_line(&self, report: &str, line: &str, on: bool, who: Who) -> Result<Line> {
+        let action = if on { "line_dropped" } else { "line_put_back" };
+        self.change(report, who, action, |r, _| r.drop_line(line, on))
+    }
+
     /// Loads the report, changes one item in it, and saves that item and a log
     /// row together, or nothing at all.
     fn change<T: Item + Serialize>(
@@ -361,16 +368,18 @@ impl Item for Line {
             .map(serde_json::to_string)
             .transpose()?;
         tx.execute(
-            "INSERT INTO lines (report_id, id, text, linked_by, suggestion)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO lines (report_id, id, text, linked_by, suggestion, dropped)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (report_id, id) DO UPDATE SET
-                 linked_by = excluded.linked_by, suggestion = excluded.suggestion",
+                 linked_by = excluded.linked_by, suggestion = excluded.suggestion,
+                 dropped = excluded.dropped",
             params![
                 report,
                 self.id,
                 self.text,
                 word(&self.linked_by)?,
-                suggestion
+                suggestion,
+                self.dropped
             ],
         )?;
         for (table, column, ids) in [
@@ -462,7 +471,7 @@ fn load(tx: &Transaction, id: &str) -> Result<Report> {
     };
     report.lines = tx
         .prepare_cached(
-            "SELECT id, text, linked_by, suggestion
+            "SELECT id, text, linked_by, suggestion, dropped
              FROM lines WHERE report_id = ?1 ORDER BY rowid",
         )?
         .query_map([id], |r| {
@@ -474,6 +483,7 @@ fn load(tx: &Transaction, id: &str) -> Result<Report> {
                 text: r.get(1)?,
                 linked_by: unword(r, 2)?,
                 suggestion: optional_json(r, 3)?,
+                dropped: r.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;

@@ -4,7 +4,11 @@
 //! One shape serves both ways in: a draft the user pasted, and a report we
 //! wrote. `example-report.json` shows it in full.
 
+mod judge;
+
 use serde::{Deserialize, Serialize};
+
+pub use judge::{Reason, Standing, State};
 
 const MAX_TITLE: usize = 500;
 const MAX_TEXT: usize = 5_000;
@@ -117,6 +121,8 @@ pub struct Line {
     pub linked_by: LinkedBy,
     /// A new wording to offer. `text` never changes by itself.
     pub suggestion: Option<Suggestion>,
+    /// The user took this line out. It can be put back.
+    pub dropped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -311,6 +317,7 @@ impl Report {
             rests_on: new.rests_on,
             linked_by,
             suggestion: None,
+            dropped: false,
         };
         self.lines.push(line.clone());
         Ok(line)
@@ -354,6 +361,12 @@ impl Report {
         }
         let line = find(&mut self.lines, line_id, |l| &l.id)?;
         line.suggestion = suggestion;
+        Ok(line.clone())
+    }
+
+    pub fn drop_line(&mut self, line_id: &str, dropped: bool) -> Result<Line, Problem> {
+        let line = find(&mut self.lines, line_id, |l| &l.id)?;
+        line.dropped = dropped;
         Ok(line.clone())
     }
 
