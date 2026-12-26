@@ -24,3 +24,10 @@ The limit counts are kept in memory, so a restart starts from zero.
 ## Known limit
 
 The Skeptic compares claims for disagreements against the first 4,500 characters of the claim list only. In a long run, later claims are not compared.
+
+## The claim record
+
+`publish(&run, &record)` saves a finished run as a new report in `crates/server`'s `Store`, under the names Discovery,
+Extractor, Skeptic and Analyst. `suggest_repairs` asks the Writer for new wording for each fallen line and saves it as a
+suggestion; the line's own text never changes. Nothing checks that wording against the quotes, so it stays an offer for
+the user to read.
