@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { toggleSource, type Crossed } from "@/lib/crossed";
 import { judge } from "@/lib/judge";
 import type { Report, State } from "@/lib/types";
 import type { Mode } from "./control";
@@ -11,7 +12,7 @@ export type Sheet = { kind: "source"; id: string } | { kind: "alerts" } | null;
 export type Toast = { key: number; state: State; title: string; text: string } | null;
 
 // What one screen is showing and what you can do on it. The phone and web layouts share it.
-export function useSentry(report: Report, crossed: ReadonlySet<string>, onCrossed: (next: Set<string>) => void, start: Tab) {
+export function useSentry(report: Report, crossed: Crossed, onCrossed: (next: Crossed) => void, start: Tab) {
   const [tab, setTab] = useState<Tab>(start);
   const [source, setSource] = useState(report.sources[0].id);
   const [line, setLine] = useState(report.lines[1].id);
@@ -26,7 +27,7 @@ export function useSentry(report: Report, crossed: ReadonlySet<string>, onCrosse
   const hit = report.lines.filter((l) => verdicts[l.id].state !== "stands");
 
   // Every change goes through here, so the screen can tell you what it did.
-  function change(next: Set<string>) {
+  function change(next: Crossed) {
     const before = judge(report, crossed);
     const after = judge(report, next);
     const moved = report.lines.filter((l) => before[l.id].state !== after[l.id].state);
@@ -45,10 +46,7 @@ export function useSentry(report: Report, crossed: ReadonlySet<string>, onCrosse
   }
 
   function toggle(id: string) {
-    const next = new Set(crossed);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    change(next);
+    change(toggleSource(crossed, id));
   }
 
   function openLine(id: string) {

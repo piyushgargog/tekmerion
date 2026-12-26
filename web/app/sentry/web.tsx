@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import type { Crossed } from "@/lib/crossed";
 import type { Report } from "@/lib/types";
 import { BulbTab, CurtainTab, MeterTab } from "./control";
 import { LineCards, Paper } from "./home";
@@ -128,8 +129,8 @@ function SourcesBoard({ app }: { app: Sentry }) {
 // The web layout: the same pieces as the phone, laid out side by side.
 export default function Web({ report, crossed, onCrossed, start }: {
   report: Report;
-  crossed: ReadonlySet<string>;
-  onCrossed: (next: Set<string>) => void;
+  crossed: Crossed;
+  onCrossed: (next: Crossed) => void;
   start: Tab;
 }) {
   const app = useSentry(report, crossed, onCrossed, start);

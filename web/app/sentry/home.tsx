@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import type { Crossed } from "@/lib/crossed";
 import { judge, sourcesOf } from "@/lib/judge";
 import type { Report } from "@/lib/types";
 import { lineNumber, linesUsing, sourceById, STATE_ICON, STATE_LABEL } from "./model";
@@ -26,7 +27,7 @@ export function Paper({ report, sourceId, crossed }: { report: Report; sourceId:
 
 export function LineCards({ report, crossed, onLine, current }: {
   report: Report;
-  crossed: ReadonlySet<string>;
+  crossed: Crossed;
   onLine: (id: string) => void;
   current?: string;
 }) {
@@ -57,7 +58,7 @@ export function LineCards({ report, crossed, onLine, current }: {
 
 export default function Home({ report, crossed, source, onSource, onToggle, onLine, onLive }: {
   report: Report;
-  crossed: ReadonlySet<string>;
+  crossed: Crossed;
   source: string;
   onSource: (id: string) => void;
   onToggle: (id: string) => void;

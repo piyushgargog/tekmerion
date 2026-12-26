@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Crossed } from "@/lib/crossed";
 import type { Report } from "@/lib/types";
 import Control from "./control";
 import Home from "./home";
@@ -19,8 +20,8 @@ export const TABS: { id: Tab; icon: IconName; label: string; title: string }[] =
 // The mobile layout.
 export default function Phone({ report, crossed, onCrossed, start }: {
   report: Report;
-  crossed: ReadonlySet<string>;
-  onCrossed: (next: Set<string>) => void;
+  crossed: Crossed;
+  onCrossed: (next: Crossed) => void;
   start: Tab;
 }) {
   const app = useSentry(report, crossed, onCrossed, start);

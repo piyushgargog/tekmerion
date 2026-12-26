@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Crossed } from "@/lib/crossed";
 import { sampleReport } from "@/lib/sample-report";
 import Phone from "./phone";
 import { ThemeButton } from "./ui";
@@ -10,7 +11,7 @@ import type { Tab } from "./use-sentry";
 const PHONES: Tab[] = ["home", "lines", "sources"];
 
 export default function Showcase() {
-  const [crossed, setCrossed] = useState<Set<string>>(new Set());
+  const [crossed, setCrossed] = useState<Crossed>(new Map());
   return (
     <main className="sx showcase">
       <header className="intro">

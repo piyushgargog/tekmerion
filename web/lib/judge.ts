@@ -2,13 +2,16 @@
 // The same rule as prototype/report.js. Once the backend has it (#4), ask the backend instead.
 import type { Line, Report, Verdict } from "./types.ts";
 
+// The crossed out source ids: a set, or the map in crossed.ts.
+type Has = Pick<ReadonlySet<string>, "has">;
+
 export function sourcesOf(report: Report, claimIds: string[]): string[] {
   return [...new Set(claimIds.map((id) => report.claims.find((c) => c.id === id)!.sourceId))];
 }
 
 const list = (ids: string[]) => ids.map((i) => `(${i})`).join(" and ");
 
-function fromSources(report: Report, line: Line, crossed: ReadonlySet<string>): Verdict {
+function fromSources(report: Report, line: Line, crossed: Has): Verdict {
   const all = sourcesOf(report, line.claimIds);
   const left = all.filter((id) => !crossed.has(id));
   const gone = all.filter((id) => crossed.has(id));
@@ -26,7 +29,7 @@ function fromSources(report: Report, line: Line, crossed: ReadonlySet<string>): 
   return { state: "stands", changed: true, why: `${list(left)} still backs it` };
 }
 
-export function judge(report: Report, crossed: ReadonlySet<string>): Record<string, Verdict> {
+export function judge(report: Report, crossed: Has): Record<string, Verdict> {
   const out: Record<string, Verdict> = {};
   const visit = (id: string): Verdict => {
     if (out[id]) return out[id];
@@ -44,7 +47,7 @@ export function judge(report: Report, crossed: ReadonlySet<string>): Record<stri
 }
 
 // The new line for a fallen one, or null if a source it needs is crossed out or retracted.
-export function repairFor(report: Report, line: Line, crossed: ReadonlySet<string>): Line["repair"] | null {
+export function repairFor(report: Report, line: Line, crossed: Has): Line["repair"] | null {
   if (!line.repair) return null;
   const unusable = sourcesOf(report, line.repair.claimIds).some((id) => crossed.has(id) || report.sources.find((s) => s.id === id)!.retracted);
   return unusable ? null : line.repair;

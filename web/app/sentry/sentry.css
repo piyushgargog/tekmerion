@@ -179,6 +179,7 @@ body { margin: 0; }
 .pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sx .pill { display: flex; gap: 8px; align-items: center; min-height: 52px; padding: 5px 12px 5px 6px; border-radius: 28px; text-align: left; background: var(--s-card); border: 1px solid var(--s-edge); transition: transform 0.15s, background 0.3s; }
 .sx .pill:active { transform: scale(0.95); }
+.sx .pill:disabled { opacity: 0.45; cursor: default; }
 .sx .pill[aria-pressed="true"] { background: var(--s-card2); border-color: var(--s-on); }
 .pill > span { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--s-card2); }
 .pill b { font-weight: 500; font-size: 13px; }
@@ -201,6 +202,7 @@ body { margin: 0; }
 .column-rail b { position: absolute; left: -6px; width: 20px; height: 20px; margin-bottom: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.4); transition: bottom 0.5s cubic-bezier(0.3, 1.3, 0.5, 1); }
 .column-rail input { position: absolute; top: -10px; bottom: -10px; left: -18px; width: 44px; height: calc(100% + 20px); margin: 0; opacity: 0; writing-mode: vertical-lr; direction: rtl; touch-action: none; cursor: pointer; }
 .column-rail:has(input:focus-visible) { outline: 2px solid var(--s-on); outline-offset: 8px; }
+.meter-note { grid-column: 1 / -1; }
 .meter-lines { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .meter-lines li { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--s-card); color: var(--s-on); font-size: 12.5px; transition: background 0.4s; }
 .meter-lines li[data-state="check"] { color: var(--s-warn); }

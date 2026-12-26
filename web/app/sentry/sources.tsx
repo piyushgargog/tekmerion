@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Crossed } from "@/lib/crossed";
 import type { Report } from "@/lib/types";
 import { linesUsing, lineNumber } from "./model";
 import { Icon, Segmented } from "./ui";
@@ -9,7 +10,7 @@ type Filter = "retracted" | "all" | "off";
 
 export default function Sources({ report, crossed, onToggle, onMore }: {
   report: Report;
-  crossed: ReadonlySet<string>;
+  crossed: Crossed;
   onToggle: (id: string) => void;
   onMore: (id: string) => void;
 }) {

@@ -11,14 +11,3 @@ export const lineNumber = (report: Report, id: string) => report.lines.findIndex
 // The lines that quote a source directly.
 export const linesUsing = (report: Report, sourceId: string) =>
   report.lines.filter((l) => sourcesOf(report, l.claimIds).includes(sourceId));
-
-// Retracted sources go first, so turning a dial down drops the weakest proof first.
-export const weakestFirst = (report: Report, ids: string[]) =>
-  [...ids].sort((a, b) => Number(!!sourceById(report, b).retracted) - Number(!!sourceById(report, a).retracted));
-
-// Keeps `keep` of these sources and crosses out the rest; other sources stay as they were.
-export function keepSources(report: Report, crossed: ReadonlySet<string>, ids: string[], keep: number) {
-  const next = new Set(crossed);
-  weakestFirst(report, ids).forEach((id, i) => (i < ids.length - keep ? next.add(id) : next.delete(id)));
-  return next;
-}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useId, useState, type PointerEvent } from "react";
+import { crossOut, keepSources, toggleSource, type Crossed } from "@/lib/crossed";
 import { judge, repairFor, sourcesOf } from "@/lib/judge";
 import type { Report, State } from "@/lib/types";
-import { keepSources, lineNumber, sourceById, STATE_ICON, STATE_LABEL } from "./model";
+import { lineNumber, sourceById, STATE_ICON, STATE_LABEL } from "./model";
 import { Icon, Segmented, Toggle } from "./ui";
 
 export type Mode = "bulb" | "meter" | "curtain";
@@ -12,10 +13,10 @@ const SWEEP = 300; // degrees of the dial
 
 type Props = {
   report: Report;
-  crossed: ReadonlySet<string>;
+  crossed: Crossed;
   line: string;
   onLine: (id: string) => void;
-  onChange: (next: Set<string>) => void;
+  onChange: (next: Crossed) => void;
   mode: Mode;
   onMode: (mode: Mode) => void;
 };
@@ -99,11 +100,12 @@ export function BulbTab({ report, crossed, line, onChange }: Pick<Props, "report
   const verdict = judge(report, crossed)[line];
   const sources = sourcesOf(report, current.claimIds);
   const left = sources.filter((id) => !crossed.has(id)).length;
+  const movable = sources.filter((id) => crossed.get(id) !== "user").length; // what the dial, power and demo can move
   const share = sources.length ? left / sources.length : verdict.state === "stands" ? 1 : verdict.state === "check" ? 0.5 : 0;
   const repair = verdict.state === "falls" ? repairFor(report, current, crossed) : null;
-  const running = demo && sources.length > 0;
+  const running = demo && movable > 0;
 
-  // The demo crosses out one source at a time, then brings them all back.
+  // The demo crosses out one source at a time, then brings back the ones it took.
   useEffect(() => {
     if (!running) return;
     const timer = setTimeout(() => onChange(keepSources(report, crossed, sources, left ? left - 1 : sources.length)), 1400);
@@ -142,12 +144,7 @@ export function BulbTab({ report, crossed, line, onChange }: Pick<Props, "report
               return (
                 <div key={id} className="card device" data-off={crossed.has(id)}>
                   <span className="card-title">{s.short}</span>
-                  <Toggle on={!crossed.has(id)} label={`Count ${s.name}`} onChange={() => {
-                    const next = new Set(crossed);
-                    if (next.has(id)) next.delete(id);
-                    else next.add(id);
-                    onChange(next);
-                  }} />
+                  <Toggle on={!crossed.has(id)} label={`Count ${s.name}`} onChange={() => onChange(toggleSource(crossed, id))} />
                   <span className="card-foot">{s.retracted ? `Retracted ${s.retracted}` : s.about}</span>
                   {current.claimIds.map((c) => report.claims.find((x) => x.id === c)!).filter((c) => c.sourceId === id).map((c) => (
                     <blockquote key={c.id}>“{c.quote}”</blockquote>
@@ -157,13 +154,14 @@ export function BulbTab({ report, crossed, line, onChange }: Pick<Props, "report
             })}
           </div>
           <div className="pills">
-            <button type="button" className="pill" aria-pressed={demo} onClick={() => setDemo(!demo)}>
-              <span><Icon name="timer" /></span><b>Demo<small>{demo ? "Running" : "Off"}</small></b>
+            <button type="button" className="pill" aria-pressed={running} disabled={!movable} onClick={() => setDemo(!demo)}>
+              <span><Icon name="timer" /></span><b>Demo<small>{running ? "Running" : "Off"}</small></b>
             </button>
-            <button type="button" className="pill" aria-pressed={left > 0} onClick={() => onChange(keepSources(report, crossed, sources, left ? 0 : sources.length))}>
+            <button type="button" className="pill" aria-pressed={left > 0} disabled={!movable} onClick={() => onChange(keepSources(report, crossed, sources, left ? 0 : sources.length))}>
               <span><Icon name="power" /></span><b>Power<small>{left ? "On" : "Off"}</small></b>
             </button>
           </div>
+          {movable < sources.length && <p className="note">The dial leaves the sources you crossed out. Switch one on to bring it back.</p>}
         </>
       )}
     </>
@@ -174,6 +172,7 @@ export function BulbTab({ report, crossed, line, onChange }: Pick<Props, "report
 export function MeterTab({ report, crossed, onChange }: Pick<Props, "report" | "crossed" | "onChange">) {
   const ids = report.sources.map((s) => s.id);
   const counted = ids.filter((id) => !crossed.has(id)).length;
+  const byName = ids.filter((id) => crossed.get(id) === "user").length;
   const verdicts = judge(report, crossed);
   const standing = report.lines.filter((l) => verdicts[l.id].state === "stands").length;
 
@@ -182,10 +181,10 @@ export function MeterTab({ report, crossed, onChange }: Pick<Props, "report" | "
       <div className="meter-left">
         <div className="big"><strong key={standing}>{standing}</strong><sup>/{report.lines.length}</sup><span>lines standing</span></div>
         <div className="big"><strong key={counted}>{counted}</strong><sup>/{ids.length}</sup><span>sources counted</span></div>
-        <button type="button" className="pill" onClick={() => onChange(new Set([...crossed, ...report.sources.filter((s) => s.retracted).map((s) => s.id)]))}>
+        <button type="button" className="pill" onClick={() => onChange(crossOut(crossed, report.sources.filter((s) => s.retracted).map((s) => s.id)))}>
           <span><Icon name="cross" /></span><b>Retracted<small>Cross out</small></b>
         </button>
-        <button type="button" className="pill" onClick={() => onChange(new Set())}>
+        <button type="button" className="pill" onClick={() => onChange(new Map())}>
           <span><Icon name="check" /></span><b>Reset<small>Count all</small></b>
         </button>
       </div>
@@ -212,6 +211,7 @@ export function MeterTab({ report, crossed, onChange }: Pick<Props, "report" | "
           </li>
         ))}
       </ul>
+      {byName > 0 && <p className="note meter-note">The slider leaves the {byName === 1 ? "source" : `${byName} sources`} you crossed out. Use Reset to count all.</p>}
     </div>
   );
 }

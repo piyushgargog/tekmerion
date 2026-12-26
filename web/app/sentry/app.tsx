@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import type { Crossed } from "@/lib/crossed";
 import { sampleReport } from "@/lib/sample-report";
 import Phone from "./phone";
 import type { Tab } from "./use-sentry";
@@ -17,7 +18,7 @@ const watch = (changed: () => void) => {
 
 // One app, two layouts: the phone one on small screens, the web one otherwise.
 export default function App({ start }: { start: Tab }) {
-  const [crossed, setCrossed] = useState<Set<string>>(new Set());
+  const [crossed, setCrossed] = useState<Crossed>(new Map());
   const small = useSyncExternalStore(watch, () => matchMedia(SMALL).matches, () => false);
   const Layout = small ? Phone : Web;
   return (
