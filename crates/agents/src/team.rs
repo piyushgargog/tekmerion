@@ -53,7 +53,7 @@ impl<T: Transport, S: Search> Steps for Team<T, S> {
                             !usable_ids.contains(&id.as_str())
                                 && run.claims.iter().any(|c| &c.id == id && c.review.is_some())
                         });
-                    if lost && !run.repair.contains(&line.id) {
+                    if lost && !line.dropped && !run.repair.contains(&line.id) {
                         run.repair.push(line.id.clone());
                     }
                 }

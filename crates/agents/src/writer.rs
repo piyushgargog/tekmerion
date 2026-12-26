@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 use crate::record::{Claim, Line, LinkedBy, Source, Verdict};
 use crate::{Error, Models, Tier, Transport};
 
+/// The longest line or claim the record takes.
+pub(crate) const MAX_TEXT: usize = 5_000;
+
 const SYSTEM: &str = "You write the key lines of a short literature review. Use only the \
 claims given. Every line must list the ids of the claims that back it. Do not add facts. \
 If a claim is marked disputed, say that it is disputed. \
@@ -116,6 +119,16 @@ fn accept(
             return Err(Error::BadReply(format!(
                 "line cites nothing: {}",
                 line.text
+            )));
+        }
+        // The record takes neither, so the run could never be published. A
+        // repair with nothing to cite keeps the old words, so its text may be empty.
+        if !line.claims.is_empty()
+            && (line.text.trim().is_empty() || line.text.chars().count() > MAX_TEXT)
+        {
+            return Err(Error::BadReply(format!(
+                "line {} is blank or too long",
+                line.id
             )));
         }
         if let Some(bad) = line.claims.iter().find(|id| !known.contains(id.as_str())) {

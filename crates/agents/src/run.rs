@@ -97,7 +97,7 @@ impl Run {
         let lines: Vec<&Line> = self
             .lines
             .iter()
-            .filter(|l| fallen.contains(&l.id))
+            .filter(|l| !l.dropped && fallen.contains(&l.id))
             .collect();
         if !lines.is_empty() {
             // Keeps any line already waiting to be repaired.
@@ -121,19 +121,21 @@ impl Run {
     /// The user drops a line, for example one nothing backs any more.
     pub fn drop_line(&mut self, id: &str) -> bool {
         let stuck = matches!(self.state, State::AskUser { .. });
-        if !(stuck || self.state == State::Done) || !self.lines.iter().any(|l| l.id == id) {
+        if !(stuck || self.state == State::Done)
+            || !self.lines.iter().any(|l| l.id == id && !l.dropped)
+        {
             return false;
         }
-        self.lines.retain(|l| l.id != id);
         // A line rests only on earlier ones, so one pass in order also finds the
         // lines that rest on it through another.
         let mut changed = vec![id.to_string()];
         for line in &mut self.lines {
-            if line.rests_on.iter().any(|other| changed.contains(other)) {
+            if line.id == id {
+                line.dropped = true;
+            } else if line.rests_on.iter().any(|other| changed.contains(other)) {
                 line.check_again = true;
                 changed.push(line.id.clone());
             }
-            line.rests_on.retain(|other| other != id);
         }
         let repairing = !self.repair.is_empty();
         self.repair.retain(|other| other != id);

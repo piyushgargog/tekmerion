@@ -205,5 +205,8 @@ fn dropping_a_line_marks_the_lines_that_rested_on_it() {
         .iter()
         .map(|l| (l.id.as_str(), l.check_again))
         .collect();
-    assert_eq!(marked, [("b", true), ("c", true), ("d", false)]);
+    assert_eq!(
+        marked,
+        [("a", false), ("b", true), ("c", true), ("d", false)]
+    );
 }

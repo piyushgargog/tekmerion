@@ -147,6 +147,13 @@ impl Report {
         }
     }
 
+    /// Whether this claim can carry a line now: it passed its check, and its
+    /// source is not crossed out, retracted or leaning on one that is.
+    pub fn holds(&self, claim_id: &str) -> bool {
+        self.claim(claim_id)
+            .is_some_and(|claim| self.backing(claim) == Backing::Good)
+    }
+
     /// How well one claim still backs a line.
     fn backing(&self, claim: &Claim) -> Backing {
         let review = claim.review.as_ref();
