@@ -1,0 +1,27 @@
+/* Movement and interaction. motion.js adds data-reveal, so nothing is hidden if scripts fail. */
+[data-reveal] { opacity: 0; transform: translateY(26px); transition: opacity .6s ease-out var(--wait, 0ms), transform .6s cubic-bezier(.2, .7, .2, 1) var(--wait, 0ms); }
+[data-reveal][data-shown] { opacity: 1; transform: none; }
+
+#progress { position: fixed; inset: 0 0 auto; z-index: 3; height: 4px; background: var(--red); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+
+/* The handwritten note writes itself in. */
+h1 .pen { animation: write 1.1s .7s ease-out both; }
+@keyframes write { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+
+.flip { display: block; min-height: 44px; margin-top: 8px; padding: 0 16px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font: bold 0.875rem Arial, sans-serif; cursor: pointer; transition: background-color .2s, color .2s, transform .1s; }
+.flip[aria-pressed=true] { background: var(--ink); color: #fff; }
+.flip:focus-visible { outline-color: #1f4fd8; }
+
+#lines .line { cursor: pointer; }
+#pick button, .row button, #act { transition: transform .12s, background-color .2s, box-shadow .2s; }
+.flip:active, #pick button:active, .row button:active, #act:active { transform: scale(.94); }
+#pick button.hint { box-shadow: 0 0 0 4px var(--yellow); animation: nudge .5s ease-out; }
+@keyframes nudge { 40% { transform: translateY(-6px); } }
+
+/* Only where there is a mouse: on a phone, hover sticks after a tap. */
+@media (hover: hover) {
+  #lines .line:hover .txt { text-decoration: underline; text-decoration-color: var(--red); text-underline-offset: 4px; }
+  .flip:hover { background: var(--yellow); color: var(--ink); }
+  #pick button:hover { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-delay: 0s !important; } }
