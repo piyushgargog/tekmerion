@@ -358,3 +358,47 @@ async fn hindi_text_comes_back_unchanged() {
     let path = format!("/api/reports/{}", made["id"].as_str().unwrap());
     assert_eq!(ok(&app, "GET", &path, Value::Null).await["title"], title);
 }
+
+#[tokio::test]
+async fn standing_follows_what_is_saved() {
+    let app = app(Store::in_memory().unwrap());
+    let at = small(&app).await;
+    let states = async || -> Vec<Value> {
+        let now = ok(&app, "GET", &format!("{at}/standing"), Value::Null).await;
+        now.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["state"].clone())
+            .collect()
+    };
+    assert_eq!(states().await, ["stands", "stands"]);
+    for source in ["s1", "s2"] {
+        let path = format!("{at}/sources/{source}/crossed-out");
+        ok(&app, "PUT", &path, json!({ "crossed_out": true })).await;
+    }
+    assert_eq!(states().await, ["falls", "check_again"]);
+    let path = format!("{at}/lines/l1/dropped");
+    ok(&app, "PUT", &path, json!({ "dropped": true })).await;
+    assert_eq!(states().await, ["dropped", "check_again"]);
+}
+
+#[test]
+fn a_file_from_before_lines_could_be_dropped_still_opens() {
+    let path = std::env::temp_dir().join(format!("tekmerion-old-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(include_str!("../src/schema.sql")).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version = 1;
+         INSERT INTO reports VALUES ('r', 'draft', 'Old', 'then');
+         INSERT INTO lines VALUES ('r', 'l1', 'A line.', 'user', NULL);",
+    )
+    .unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let store = Store::open(&path).unwrap();
+        let line = store.get("r").unwrap().lines.remove(0);
+        assert_eq!((line.text.as_str(), line.dropped), ("A line.", false));
+    }
+    let _ = std::fs::remove_file(path);
+}

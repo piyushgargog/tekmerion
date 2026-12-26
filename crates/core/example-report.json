@@ -145,7 +145,8 @@
       ],
       "rests_on": [],
       "linked_by": "agent",
-      "suggestion": null
+      "suggestion": null,
+      "dropped": false
     },
     {
       "id": "l2",
@@ -161,7 +162,8 @@
           "c2",
           "c4"
         ]
-      }
+      },
+      "dropped": false
     },
     {
       "id": "l3",
@@ -171,7 +173,8 @@
         "l2"
       ],
       "linked_by": "agent",
-      "suggestion": null
+      "suggestion": null,
+      "dropped": false
     },
     {
       "id": "l4",
@@ -182,7 +185,8 @@
       ],
       "rests_on": [],
       "linked_by": "agent",
-      "suggestion": null
+      "suggestion": null,
+      "dropped": false
     },
     {
       "id": "l5",
@@ -192,7 +196,8 @@
       ],
       "rests_on": [],
       "linked_by": "agent",
-      "suggestion": null
+      "suggestion": null,
+      "dropped": false
     }
   ]
 }

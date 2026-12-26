@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tekmerion_core::{
     Claim, Kind, Line, Links, NewClaim, NewLine, NewSource, Notice, Problem, Report, Review,
-    Source, Suggestion,
+    Source, Standing, Suggestion,
 };
 
 pub use store::{Entry, Error, Store, Summary, Who};
@@ -24,6 +24,7 @@ pub fn app(store: Store) -> Router {
     let report = Router::new()
         .route("/", get(get_report))
         .route("/log", get(get_log))
+        .route("/standing", get(get_standing))
         .route("/sources", post(add_source))
         .route("/sources/{item}/notice", put(set_notice))
         .route("/sources/{item}/includes", put(set_includes))
@@ -32,7 +33,8 @@ pub fn app(store: Store) -> Router {
         .route("/claims/{item}/review", put(set_review))
         .route("/lines", post(add_line))
         .route("/lines/{item}/links", put(set_links))
-        .route("/lines/{item}/suggestion", put(suggest));
+        .route("/lines/{item}/suggestion", put(suggest))
+        .route("/lines/{item}/dropped", put(drop_line));
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/api/reports", get(list_reports).post(create_report))
@@ -124,6 +126,12 @@ struct CrossOut {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct DropLine {
+    dropped: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SetSuggestion {
     /// `null` takes the suggestion away.
     suggestion: Option<Suggestion>,
@@ -143,6 +151,22 @@ async fn get_report(State(s): State<Store>, Path(id): Path<String>) -> Result<Js
 
 async fn get_log(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Vec<Entry>>> {
     Ok(Json(run(s, move |s| s.log(&id)).await?))
+}
+
+async fn get_standing(
+    State(s): State<Store>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<Standing>>> {
+    Ok(Json(run(s, move |s| Ok(s.get(&id)?.judge())).await?))
+}
+
+async fn drop_line(
+    State(s): State<Store>,
+    Path((id, item)): Path<(String, String)>,
+    Body(b): Body<DropLine>,
+) -> Result<Json<Line>> {
+    let work = move |s: Store| s.drop_line(&id, &item, b.dropped, Who::User);
+    Ok(Json(run(s, work).await?))
 }
 
 async fn add_source(
