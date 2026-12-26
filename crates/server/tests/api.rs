@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use server::{SavedRun, Store, Who, app};
+use server::{SavedRun, Store, Who};
 use tekmerion_core::{
     Kind, Links, NewClaim, NewLine, NewSource, Notice, Report, Review, Suggestion, Verdict,
 };
@@ -13,14 +13,35 @@ use tower::ServiceExt;
 
 const EXAMPLE: &str = include_str!("../../core/example-report.json");
 
-async fn send(app: &Router, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+/// The API with someone signed in.
+#[derive(Clone)]
+struct Client {
+    router: Router,
+    cookie: String,
+}
+
+async fn app(store: Store) -> Client {
+    let router = server::app(store, false);
+    let me = json!({ "email": "me@example.com", "password": "a long password" });
+    let request = Request::post("/api/account")
+        .header("content-type", "application/json")
+        .body(Body::from(me.to_string()))
+        .unwrap();
+    let reply = router.clone().oneshot(request).await.unwrap();
+    let cookie = reply.headers()["set-cookie"].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_string();
+    Client { router, cookie }
+}
+
+async fn send(app: &Client, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
     let request = Request::builder()
         .method(method)
         .uri(path)
         .header("content-type", "application/json")
+        .header("cookie", &app.cookie)
         .body(Body::from(body.to_string()))
         .unwrap();
-    let reply = app.clone().oneshot(request).await.unwrap();
+    let reply = app.router.clone().oneshot(request).await.unwrap();
     let status = reply.status();
     let bytes = reply.into_body().collect().await.unwrap().to_bytes();
     let body = serde_json::from_slice(&bytes)
@@ -28,7 +49,7 @@ async fn send(app: &Router, method: &str, path: &str, body: Value) -> (StatusCod
     (status, body)
 }
 
-async fn ok(app: &Router, method: &str, path: &str, body: Value) -> Value {
+async fn ok(app: &Client, method: &str, path: &str, body: Value) -> Value {
     let (status, reply) = send(app, method, path, body).await;
     assert!(status.is_success(), "{method} {path}: {status} {reply}");
     reply
@@ -36,7 +57,7 @@ async fn ok(app: &Router, method: &str, path: &str, body: Value) -> Value {
 
 /// A report with two sources, two checked claims and two lines. Returns its
 /// path.
-async fn small(app: &Router) -> String {
+async fn small(app: &Client) -> String {
     let new = json!({ "kind": "draft", "title": "My draft" });
     let report = ok(app, "POST", "/api/reports", new).await;
     let at = format!("/api/reports/{}", report["id"].as_str().unwrap());
@@ -63,7 +84,7 @@ async fn small(app: &Router) -> String {
 }
 
 /// Builds the example report through the API. Returns its path.
-async fn build_example(app: &Router) -> String {
+async fn build_example(app: &Client) -> String {
     let example: Value = serde_json::from_str(EXAMPLE).unwrap();
     let list = |key: &str| example[key].as_array().unwrap().clone();
     let pick = |item: &Value, keys: &[&str]| -> Value {
@@ -122,7 +143,7 @@ async fn build_example(app: &Router) -> String {
 
 #[tokio::test]
 async fn the_example_can_be_built_through_the_api() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = build_example(&app).await;
     let example: Value = serde_json::from_str(EXAMPLE).unwrap();
     let list = |key: &str| example[key].as_array().unwrap().clone();
@@ -142,7 +163,7 @@ async fn the_example_can_be_built_through_the_api() {
 
 #[tokio::test]
 async fn crossing_out_a_source_is_saved_and_can_be_undone() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = small(&app).await;
     let path = format!("{at}/sources/s1/crossed-out");
     for on in [true, false] {
@@ -165,7 +186,7 @@ async fn crossing_out_a_source_is_saved_and_can_be_undone() {
 
 #[tokio::test]
 async fn bad_requests_change_nothing() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = small(&app).await;
     let before = ok(&app, "GET", &at, Value::Null).await;
     let log = ok(&app, "GET", &format!("{at}/log"), Value::Null).await;
@@ -300,7 +321,7 @@ async fn bad_requests_change_nothing() {
 
 #[tokio::test]
 async fn a_claim_with_no_quote_is_never_supported() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = small(&app).await;
     let claim = json!({ "source_id": "s1", "text": "t" });
     let made = ok(&app, "POST", &format!("{at}/claims"), claim).await;
@@ -395,7 +416,7 @@ fn many_writers_at_once_lose_nothing() {
 
 #[tokio::test]
 async fn hindi_text_comes_back_unchanged() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let title = "क्या AI से पढ़ाई बेहतर होती है? “हाँ” 🙂";
     let new = json!({ "kind": "question", "title": title });
     let made = ok(&app, "POST", "/api/reports", new).await;
@@ -405,7 +426,7 @@ async fn hindi_text_comes_back_unchanged() {
 
 #[tokio::test]
 async fn standing_follows_what_is_saved() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = small(&app).await;
     let states = async || -> Vec<Value> {
         let now = ok(&app, "GET", &format!("{at}/standing"), Value::Null).await;
@@ -449,13 +470,13 @@ fn a_file_from_before_lines_could_be_dropped_still_opens() {
 
 #[tokio::test]
 async fn a_saved_run_opens_on_another_computer_and_replays() {
-    let here = app(Store::in_memory().unwrap());
+    let here = app(Store::in_memory().unwrap()).await;
     let at = build_example(&here).await;
     let cross = format!("{at}/sources/s1/crossed-out");
     ok(&here, "PUT", &cross, json!({ "crossed_out": true })).await;
     let file = ok(&here, "GET", &format!("{at}/saved-run"), Value::Null).await;
 
-    let there = app(Store::in_memory().unwrap());
+    let there = app(Store::in_memory().unwrap()).await;
     small(&there).await; // so row numbers differ
     let opened = ok(&there, "POST", "/api/saved-runs", file.clone()).await;
     assert_eq!(opened["saved_run"], file["saved_at"]);
@@ -465,7 +486,7 @@ async fn a_saved_run_opens_on_another_computer_and_replays() {
     for part in ["sources", "claims", "lines"] {
         assert_eq!(report[part], file["report"][part]);
     }
-    let standing = |app: Router, at: String| async move {
+    let standing = |app: Client, at: String| async move {
         ok(&app, "GET", &format!("{at}/standing"), Value::Null).await
     };
     assert_eq!(
@@ -520,7 +541,7 @@ async fn a_saved_run_opens_on_another_computer_and_replays() {
 
 #[tokio::test]
 async fn a_changed_file_is_refused_and_leaves_nothing_behind() {
-    let app = app(Store::in_memory().unwrap());
+    let app = app(Store::in_memory().unwrap()).await;
     let at = small(&app).await;
     let file = ok(&app, "GET", &format!("{at}/saved-run"), Value::Null).await;
     let last = file["log"].as_array().unwrap().len() - 1;

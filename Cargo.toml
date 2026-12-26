@@ -1,3 +1,9 @@
 [workspace]
 members = ["crates/*"]
 resolver = "3"
+
+# Hashing a password is slow on purpose, and far slower without this.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

@@ -14,17 +14,23 @@ use tekmerion_core::{
     Review, Source, Suggestion,
 };
 
+use crate::accounts::User;
+
 /// Run in order, each one once. To change the tables, add a step at the end.
-const STEPS: [&str; 3] = [
+const STEPS: [&str; 4] = [
     include_str!("schema.sql"),
     "ALTER TABLE lines ADD COLUMN dropped INTEGER NOT NULL DEFAULT 0;",
     "ALTER TABLE reports ADD COLUMN saved_run TEXT;",
+    include_str!("accounts.sql"),
 ];
 
 #[derive(Debug)]
 pub enum Error {
     /// The caller asked for something the record does not allow.
     Problem(Problem),
+    NotSignedIn,
+    WrongPassword,
+    TooManyTries,
     Database(String),
 }
 
@@ -32,6 +38,9 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Problem(p) => write!(f, "{p}"),
+            Error::NotSignedIn => write!(f, "sign in first"),
+            Error::WrongPassword => write!(f, "the email or the password is wrong"),
+            Error::TooManyTries => write!(f, "too many tries. Wait 15 minutes"),
             Error::Database(m) => write!(f, "database: {m}"),
         }
     }
@@ -131,7 +140,8 @@ impl Store {
 
     fn setup(mut db: Connection) -> Result<Self> {
         db.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
+             PRAGMA secure_delete = ON;",
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let done: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -149,23 +159,86 @@ impl Store {
         Ok(Self(Arc::new(Mutex::new(db))))
     }
 
+    /// A report with no owner, which nobody can open over HTTP.
     pub fn create(&self, kind: Kind, title: &str, who: Who) -> Result<Report> {
+        self.create_owned(None, kind, title, who)
+    }
+
+    pub fn create_for(&self, owner: &User, kind: Kind, title: &str, who: Who) -> Result<Report> {
+        self.create_owned(Some(owner), kind, title, who)
+    }
+
+    fn create_owned(
+        &self,
+        owner: Option<&User>,
+        kind: Kind,
+        title: &str,
+        who: Who,
+    ) -> Result<Report> {
         self.write(|tx| {
             let id = uuid::Uuid::new_v4().to_string();
             let report = Report::new(id, kind, title, &now(tx)?)?;
-            insert_report(tx, &report)?;
+            insert_report(tx, &report, owner)?;
             log(tx, &report.id, who, "report_created", &report.id, &report)?;
             Ok(report)
         })
     }
 
-    /// Newest first.
+    /// Every report, whoever owns it. Newest first.
     pub fn list(&self) -> Result<Vec<Summary>> {
+        self.summaries("1 = 1", [])
+    }
+
+    pub fn list_for(&self, owner: &User) -> Result<Vec<Summary>> {
+        self.summaries("owner = ?1", [&owner.id])
+    }
+
+    pub fn owns(&self, user: &User, report: &str) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM reports WHERE id = ?1 AND owner = ?2)",
+            [report, &user.id],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Takes away the report and everything saved about it: the draft, the
+    /// quotes and the log. The space is overwritten, so the text is not left in
+    /// the file.
+    pub fn delete(&self, report: &str) -> Result<()> {
+        self.write(|tx| {
+            // The report goes first, because its log can't go while it is here.
+            tx.pragma_update(None, "defer_foreign_keys", true)?;
+            if tx.execute("DELETE FROM reports WHERE id = ?1", [report])? == 0 {
+                return Err(Problem::NotFound(format!("report {report}")).into());
+            }
+            for table in [
+                "line_rests_on",
+                "line_claims",
+                "lines",
+                "claims",
+                "sources",
+                "log",
+            ] {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE report_id = ?1"),
+                    [report],
+                )?;
+            }
+            Ok(())
+        })?;
+        // Recent changes also sit in a second file, next to the database.
+        self.db()
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
+    }
+
+    fn summaries(&self, which: &str, values: impl rusqlite::Params) -> Result<Vec<Summary>> {
         let db = self.db();
-        let mut query = db.prepare(
-            "SELECT id, kind, title, created_at, saved_run FROM reports ORDER BY rowid DESC",
-        )?;
-        let rows = query.query_map([], |r| {
+        let mut query = db.prepare(&format!(
+            "SELECT id, kind, title, created_at, saved_run FROM reports
+             WHERE {which} ORDER BY rowid DESC"
+        ))?;
+        let rows = query.query_map(values, |r| {
             Ok(Summary {
                 id: r.get(0)?,
                 kind: unword(r, 1)?,
@@ -228,6 +301,14 @@ impl Store {
 
     /// Opens a saved run as a new report, marked as saved. Needs no network.
     pub fn open_run(&self, run: &SavedRun, who: Who) -> Result<Report> {
+        self.open_run_owned(None, run, who)
+    }
+
+    pub fn open_run_for(&self, owner: &User, run: &SavedRun, who: Who) -> Result<Report> {
+        self.open_run_owned(Some(owner), run, who)
+    }
+
+    fn open_run_owned(&self, owner: Option<&User>, run: &SavedRun, who: Who) -> Result<Report> {
         if run.version != SAVED_RUN_VERSION {
             let why = format!("this program can't open version {} files", run.version);
             return Err(Problem::Invalid(why).into());
@@ -243,7 +324,7 @@ impl Store {
             }
             report.id = uuid::Uuid::new_v4().to_string();
             report.saved_run = Some(run.saved_at.clone());
-            insert_report(tx, &report)?;
+            insert_report(tx, &report, owner)?;
             for s in &report.sources {
                 s.save(tx, &report.id)?;
             }
@@ -359,7 +440,7 @@ impl Store {
         })
     }
 
-    fn write<T>(&self, work: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+    pub(crate) fn write<T>(&self, work: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
         let mut db = self.db();
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let done = work(&tx)?;
@@ -367,7 +448,7 @@ impl Store {
         Ok(done)
     }
 
-    fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic elsewhere rolled its transaction back, so the data is fine.
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -620,15 +701,17 @@ fn add_row(tx: &Transaction, report: &str, entry: &Entry) -> Result<()> {
     Ok(())
 }
 
-fn insert_report(tx: &Transaction, report: &Report) -> Result<()> {
+fn insert_report(tx: &Transaction, report: &Report, owner: Option<&User>) -> Result<()> {
     tx.execute(
-        "INSERT INTO reports (id, kind, title, created_at, saved_run) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO reports (id, kind, title, created_at, saved_run, owner)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             report.id,
             word(&report.kind)?,
             report.title,
             report.created_at,
-            report.saved_run
+            report.saved_run,
+            owner.map(|user| &user.id)
         ],
     )?;
     Ok(())

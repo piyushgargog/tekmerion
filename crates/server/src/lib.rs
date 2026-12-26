@@ -3,14 +3,17 @@
 //! Agents run in the same program and use [`Store`] directly, with their name.
 //! Whatever comes in over HTTP is logged as the user.
 
+mod accounts;
 mod store;
 
+use std::sync::Arc;
+
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRef, FromRequest, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router, middleware};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tekmerion_core::{
@@ -18,14 +21,35 @@ use tekmerion_core::{
     Source, Standing, Suggestion,
 };
 
+pub use accounts::User;
 pub use store::{Entry, Error, SavedRun, Store, Summary, Who};
 
 /// In bytes. Other requests stay at the usual 2 MB.
 const MAX_SAVED_RUN: usize = 32 * 1024 * 1024;
 
-pub fn app(store: Store) -> Router {
+#[derive(Clone)]
+struct AppState {
+    store: Store,
+    guard: Arc<accounts::Guard>,
+    https: bool,
+}
+
+impl FromRef<AppState> for Store {
+    fn from_ref(app: &AppState) -> Self {
+        app.store.clone()
+    }
+}
+
+/// `https`: whether people reach it over https. The sign-in cookie is then
+/// never sent without it.
+pub fn app(store: Store, https: bool) -> Router {
+    let state = AppState {
+        store,
+        guard: accounts::Guard::new(),
+        https,
+    };
     let report = Router::new()
-        .route("/", get(get_report))
+        .route("/", get(get_report).delete(delete_report))
         .route("/log", get(get_log))
         .route("/saved-run", get(save_run))
         .route("/standing", get(get_standing))
@@ -39,15 +63,28 @@ pub fn app(store: Store) -> Router {
         .route("/lines/{item}/links", put(set_links))
         .route("/lines/{item}/suggestion", put(suggest))
         .route("/lines/{item}/dropped", put(drop_line));
-    Router::new()
-        .route("/health", get(|| async { "ok" }))
+    // Every route in here needs a session, and `{report}` must be the user's own.
+    let private = Router::new()
+        .route("/api/session", get(accounts::who_am_i))
         .route("/api/reports", get(list_reports).post(create_report))
         .route(
             "/api/saved-runs",
             post(open_run).layer(DefaultBodyLimit::max(MAX_SAVED_RUN)),
         )
         .nest("/api/reports/{report}", report)
-        .with_state(store)
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            accounts::signed_in,
+        ));
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/api/account", post(accounts::sign_up))
+        .route(
+            "/api/session",
+            post(accounts::sign_in).delete(accounts::sign_out),
+        )
+        .merge(private)
+        .with_state(state)
 }
 
 impl IntoResponse for Error {
@@ -55,6 +92,10 @@ impl IntoResponse for Error {
         let (status, message) = match self {
             Error::Problem(p @ Problem::NotFound(_)) => (StatusCode::NOT_FOUND, p.to_string()),
             Error::Problem(p @ Problem::Invalid(_)) => (StatusCode::BAD_REQUEST, p.to_string()),
+            e @ (Error::NotSignedIn | Error::WrongPassword) => {
+                (StatusCode::UNAUTHORIZED, e.to_string())
+            }
+            e @ Error::TooManyTries => (StatusCode::TOO_MANY_REQUESTS, e.to_string()),
             Error::Database(m) => {
                 // The details are for us, not for the caller.
                 eprintln!("database error: {m}");
@@ -152,12 +193,25 @@ struct SetSuggestion {
     suggestion: Option<Suggestion>,
 }
 
-async fn list_reports(State(s): State<Store>) -> Result<Json<Vec<Summary>>> {
-    Ok(Json(run(s, |s| s.list()).await?))
+async fn list_reports(
+    State(s): State<Store>,
+    Extension(user): Extension<User>,
+) -> Result<Json<Vec<Summary>>> {
+    Ok(Json(run(s, move |s| s.list_for(&user)).await?))
 }
 
-async fn create_report(State(s): State<Store>, Body(new): Body<NewReport>) -> Made<Report> {
-    make(s, move |s| s.create(new.kind, &new.title, Who::User)).await
+async fn create_report(
+    State(s): State<Store>,
+    Extension(user): Extension<User>,
+    Body(new): Body<NewReport>,
+) -> Made<Report> {
+    let work = move |s: Store| s.create_for(&user, new.kind, &new.title, Who::User);
+    make(s, work).await
+}
+
+async fn delete_report(State(s): State<Store>, Path(id): Path<String>) -> Result<StatusCode> {
+    run(s, move |s| s.delete(&id)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -182,8 +236,12 @@ async fn save_run(State(s): State<Store>, Path(id): Path<String>) -> Result<Json
     Ok(Json(run(s, move |s| s.save_run(&id)).await?))
 }
 
-async fn open_run(State(s): State<Store>, Body(file): Body<SavedRun>) -> Made<Report> {
-    make(s, move |s| s.open_run(&file, Who::User)).await
+async fn open_run(
+    State(s): State<Store>,
+    Extension(user): Extension<User>,
+    Body(file): Body<SavedRun>,
+) -> Made<Report> {
+    make(s, move |s| s.open_run_for(&user, &file, Who::User)).await
 }
 
 async fn get_log(State(s): State<Store>, Path(id): Path<String>) -> Result<Json<Vec<Entry>>> {

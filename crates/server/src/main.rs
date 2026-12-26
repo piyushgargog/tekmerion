@@ -13,9 +13,11 @@ async fn main() -> Result<(), Failed> {
         Some(other) => return Err(format!("unknown option {other}. The only one is --web").into()),
     };
     let var = |name: &str, or: &str| std::env::var(name).unwrap_or_else(|_| or.to_string());
-    // Only this computer can reach it. There are no accounts yet (#37).
+    // Only this computer can reach it.
     let address = var("TEKMERION_ADDR", "127.0.0.1:4000");
     let file = var("TEKMERION_DB", "tekmerion.db");
+
+    let https = var("TEKMERION_HTTPS", "") == "1";
 
     let store = Store::open(&file)?;
     let listener = tokio::net::TcpListener::bind(&address)
@@ -23,7 +25,7 @@ async fn main() -> Result<(), Failed> {
         .map_err(|e| format!("cannot use {address}: {e}"))?;
     println!("Backend: http://{address}, saving to {file}");
 
-    let backend = axum::serve(listener, app(store)).with_graceful_shutdown(async {
+    let backend = axum::serve(listener, app(store, https)).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
     });
     if !web {
