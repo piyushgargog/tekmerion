@@ -2,7 +2,7 @@
 
 Cross out a source. See what falls.
 
-Tekmerion (Greek for "proof") is a research assistant for people writing literature reviews. It writes a report and remembers which source every key line rests on. Cross out a source, for example because it was retracted, and:
+Tekmerion (Greek for "proof") is for students with a report due and for people writing a thesis. Give it your own draft, or ask it a question and it writes a short report. Either way, it remembers which source every key line rests on. Cross out a source, for example because it was retracted, and:
 
 - lines with another independent source stay
 - lines that lost their only source fall
@@ -17,11 +17,22 @@ Built by Team Outliers for GENISYS '27, problem statement 05 (AgentForge).
 |---|---|
 | Cross-out page (`prototype/`) | Works. The report in it was written by hand from real papers. No AI runs in it. |
 | Draft check (`prototype/`) | Works. Paste text with numbered citations, and it looks up each DOI in Crossref for a retraction. No AI runs in it. |
-| Agents, search, live reports | Planned, not built yet |
+| Agents (`crates/agents`) | Built and tested, but not connected to the app. So far they have only run on sources we made up or quotes we picked by hand. |
+| Search, backend, website | Not in `main` yet |
 
 To try it, open `prototype/index.html` in a browser. There is nothing to install.
 
 The rule that decides what falls is the `judge` function in `prototype/report.js`.
+
+## Where this is going
+
+| Stage | What it adds | We move on when |
+|---|---|---|
+| Finale | Paste a draft or ask a question. Cross out a source, see what falls, get a suggested new line | 8 in 10 of the right lines fall in our 10-question test |
+| Pilot | Word and PDF files, accounts, private drafts, with 10 students | 5 of the 10 come back on their own |
+| Later | Checks your sources daily after you hand the report in, and emails you if one falls. A view for supervisors | |
+
+Some rules hold at every stage. It never says "all good", and lists what it couldn't check. It suggests a new line, but never changes your draft by itself. Private drafts never go to a free AI tier. We use one until the pilot, so until then the AI checks run only on public text.
 
 ## Planned design
 
@@ -54,7 +65,10 @@ Six agents share one record of claims, and an orchestrator hands out the work.
 - "Backed by a source" does not mean "true".
 - A retraction that Crossref does not list will be missed.
 - A model can link a line to the wrong source, so the user can correct the links.
+- We can only read open papers. For the rest, it says "couldn't check".
 
 ## Earlier work we build on
 
 DeepRewind, ARIS, LaunderBench and Citogenesis.
+
+Other tools already check citations. Zotero and scite flag retracted papers, and CiteVahti and citefact check whether a source supports a line. We work on the step after that: what else falls with a source, whether two sources are really one, and what to write instead.
