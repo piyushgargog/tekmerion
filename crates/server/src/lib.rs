@@ -5,7 +5,7 @@
 
 mod store;
 
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -168,8 +168,9 @@ struct At {
 async fn get_report(
     State(s): State<Store>,
     Path(id): Path<String>,
-    Query(q): Query<At>,
+    q: std::result::Result<Query<At>, QueryRejection>,
 ) -> Result<Json<Report>> {
+    let Query(q) = q.map_err(|e| Problem::Invalid(e.body_text()))?;
     let work = move |s: Store| match q.at {
         Some(n) => s.get_at(&id, n),
         None => s.get(&id),

@@ -54,9 +54,9 @@ An error looks like `{ "error": "there is no claim c9" }`.
 
 A saved run is one JSON file, so the demo works without internet. When it is opened, the report has `saved_run` set to the time it was saved. **Always show that on the page**, so nobody takes it for a live run.
 
-To replay one, ask for `?at={n}` with each row number from the log. The file has no keys in it, but it does have the user's text.
+To replay one, ask for `?at={n}` with each row number from the log. `saved_run` is set there too. The file has no keys in it, but it does have the user's text.
 
-A file is refused if its log doesn't lead to its report, or if it breaks a rule above. That catches damaged files. It doesn't prove who made the file.
+When a file is opened, every row of its log goes through the rules above again. The file is refused if a row, or the report, says anything else. That catches damaged files. It doesn't prove who made the file: someone can still write a false file that keeps every rule.
 
 ## For the agents
 
