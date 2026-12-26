@@ -88,7 +88,7 @@ impl Run {
     pub fn cross_out(&mut self, source: &str, fallen: &[String]) -> bool {
         let known = self.sources.iter().any(|s| s.id == source)
             || self.claims.iter().any(|c| c.source_id == source);
-        if self.state != State::Done || !known {
+        if self.state == State::AwaitingApproval || !known {
             return false;
         }
         if !self.crossed_out.iter().any(|s| s == source) {
@@ -100,11 +100,59 @@ impl Run {
             .filter(|l| fallen.contains(&l.id))
             .collect();
         if !lines.is_empty() {
-            self.targets = lines.iter().map(|l| l.text.clone()).collect();
-            self.repair = lines.iter().map(|l| l.id.clone()).collect();
+            // Keeps any line already waiting to be repaired.
+            for line in &lines {
+                if !self.repair.contains(&line.id) {
+                    self.repair.push(line.id.clone());
+                }
+            }
+            self.targets = self
+                .lines
+                .iter()
+                .filter(|l| self.repair.contains(&l.id))
+                .map(|l| l.text.clone())
+                .collect();
             self.tries = 0;
             self.state = State::Working(Stage::Search);
         }
+        true
+    }
+
+    /// The user drops a line, for example one nothing backs any more.
+    pub fn drop_line(&mut self, id: &str) -> bool {
+        let stuck = matches!(self.state, State::AskUser { .. });
+        if !(stuck || self.state == State::Done) || !self.lines.iter().any(|l| l.id == id) {
+            return false;
+        }
+        self.lines.retain(|l| l.id != id);
+        // A line rests only on earlier ones, so one pass in order also finds the
+        // lines that rest on it through another.
+        let mut changed = vec![id.to_string()];
+        for line in &mut self.lines {
+            if line.rests_on.iter().any(|other| changed.contains(other)) {
+                line.check_again = true;
+                changed.push(line.id.clone());
+            }
+            line.rests_on.retain(|other| other != id);
+        }
+        let repairing = !self.repair.is_empty();
+        self.repair.retain(|other| other != id);
+        // Nothing left to repair, so the run is no longer stuck.
+        if stuck && repairing && self.repair.is_empty() {
+            self.tries = 0;
+            self.state = State::Done;
+        }
+        true
+    }
+
+    /// The user wants new sources instead of retrying the failed step, for
+    /// example when no claim passed the check.
+    pub fn search_again(&mut self) -> bool {
+        if !matches!(self.state, State::AskUser { .. }) {
+            return false;
+        }
+        self.tries = 0;
+        self.state = State::Working(Stage::Search);
         true
     }
 

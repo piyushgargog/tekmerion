@@ -141,3 +141,69 @@ async fn a_stopped_run_continues_from_the_saved_stage() {
     drop(store);
     let _ = std::fs::remove_file(path);
 }
+
+#[tokio::test]
+async fn a_second_cross_out_during_a_repair_keeps_both_lines() {
+    let (mut run, script) = (approved(), Script::default());
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(run.cross_out("s1", &["a".to_string()]));
+    assert!(run.cross_out("s1", &["b".to_string()]));
+    assert_eq!(run.repair, ["a", "b"]);
+    assert_eq!(run.targets, ["line a", "line b"]);
+}
+
+#[tokio::test]
+async fn the_user_can_search_again_from_a_dead_end() {
+    let (mut run, script) = (approved(), Script::with(vec![None, None, bad(), bad()]));
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(matches!(
+        run.state,
+        State::AskUser {
+            stage: Stage::Write,
+            ..
+        }
+    ));
+    assert!(run.search_again());
+    assert_eq!(run.state, State::Working(Stage::Search));
+}
+
+#[tokio::test]
+async fn dropping_the_stuck_line_finishes_the_run() {
+    let (mut run, script) = (approved(), Script::default());
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(run.cross_out("s1", &["a".to_string()]));
+    *script.errors.lock().unwrap() = [bad(), bad()].into();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(matches!(run.state, State::AskUser { .. }));
+    assert!(run.drop_line("a"));
+    assert_eq!(run.state, State::Done);
+    assert!(run.repair.is_empty());
+}
+
+#[test]
+fn dropping_a_line_marks_the_lines_that_rested_on_it() {
+    let line = |id: &str, rests_on: &[&str]| Line {
+        id: id.into(),
+        rests_on: rests_on.iter().map(|l| l.to_string()).collect(),
+        ..Line::default()
+    };
+    let mut run = Run::new("r1", "q", vec!["p".into()]);
+    // c rests on b, which rests on a. d stands on its own.
+    run.lines = vec![
+        line("a", &[]),
+        line("b", &["a"]),
+        line("c", &["b"]),
+        line("d", &[]),
+    ];
+    run.state = State::Done;
+    assert!(run.drop_line("a"));
+    let marked: Vec<(&str, bool)> = run
+        .lines
+        .iter()
+        .map(|l| (l.id.as_str(), l.check_again))
+        .collect();
+    assert_eq!(marked, [("b", true), ("c", true), ("d", false)]);
+}

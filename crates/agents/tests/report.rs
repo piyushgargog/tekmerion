@@ -234,3 +234,84 @@ async fn a_saved_claim_repairs_a_crossed_out_line() {
     assert_eq!(run.state, State::Done);
     assert_eq!(run.lines[0].claims, ["b"]);
 }
+
+struct NowRetracted;
+
+impl Search for NowRetracted {
+    async fn find(&self, _: &[String]) -> Result<(Vec<Source>, Vec<Claim>), Error> {
+        let source = Source {
+            id: "s-a".into(),
+            retracted: true,
+            ..Source::default()
+        };
+        Ok((vec![source], Vec::new()))
+    }
+}
+
+#[tokio::test]
+async fn a_source_found_retracted_gets_its_lines_repaired() {
+    // Nothing is about l1 any more, so it is marked instead of rewritten.
+    let team = Team {
+        models: models(vec![
+            json!({ "lines": [
+                { "id": "l1", "text": "", "claims": [] },
+                { "id": "l2", "text": "new", "claims": ["b"] },
+            ] }),
+            json!({ "links": [] }),
+        ]),
+        search: NowRetracted,
+        writer: Tier::Lite,
+    };
+    let mut run = Run::new("r", "q", vec!["p".into()]);
+    run.claims = ["a", "b", "c"]
+        .map(|id| claim(id, Verdict::Supported))
+        .into();
+    run.lines = vec![line("l1", &["a"]), line("l2", &["c"])];
+    run.state = State::Done;
+    assert!(run.cross_out("s-c", &["l2".to_string()]));
+    advance(&mut run, &team, &Store::in_memory().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(run.state, State::Done);
+    assert!(run.lines[0].unbacked && run.lines[0].claims.is_empty());
+    assert_eq!(run.lines[1].claims, ["b"]);
+    assert!(run.drop_line("l1"));
+    assert_eq!(run.lines.len(), 1);
+}
+
+#[tokio::test]
+async fn a_first_report_still_needs_a_citation_on_every_line() {
+    let claims = [claim("a", Verdict::Supported)];
+    let models = models(vec![
+        json!({ "lines": [{ "id": "x", "text": "t", "claims": [] }] }),
+    ]);
+    let result = write(&models, Tier::Lite, "q", &claims, &[], &[], &[], &[]).await;
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn a_line_with_another_source_left_is_not_rewritten() {
+    // Nothing is queued for l1, so only l2 may be rewritten.
+    let team = Team {
+        models: models(vec![
+            json!({ "lines": [{ "id": "l2", "text": "new", "claims": ["b"] }] }),
+            json!({ "links": [] }),
+        ]),
+        search: NothingNew,
+        writer: Tier::Lite,
+    };
+    let mut run = Run::new("r", "q", vec!["p".into()]);
+    run.claims = vec![
+        claim("a", Verdict::Supported),
+        claim("b", Verdict::Supported),
+    ];
+    run.lines = vec![line("l1", &["a", "b"]), line("l2", &["a"])];
+    run.state = State::Done;
+    assert!(run.cross_out("s-a", &["l2".to_string()]));
+    advance(&mut run, &team, &Store::in_memory().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(run.state, State::Done);
+    assert_eq!(run.lines[0], line("l1", &["a", "b"]));
+    assert_eq!(run.lines[1].claims, ["b"]);
+}
