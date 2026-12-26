@@ -24,3 +24,6 @@ The limit counts are kept in memory, so a restart starts from zero.
 ## Known limit
 
 The Skeptic compares claims for disagreements against the first 4,500 characters of the claim list only. In a long run, later claims are not compared.
+
+- A claim too long for one Groq request is left unchecked, so the Writer does not use it.
+- Daily counts reset 24 hours after the first request. The providers reset at a fixed hour.

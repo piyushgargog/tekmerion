@@ -141,3 +141,44 @@ async fn a_stopped_run_continues_from_the_saved_stage() {
     drop(store);
     let _ = std::fs::remove_file(path);
 }
+
+#[tokio::test]
+async fn a_second_cross_out_during_a_repair_keeps_both_lines() {
+    let (mut run, script) = (approved(), Script::default());
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(run.cross_out("s1", &["a".to_string()]));
+    assert!(run.cross_out("s1", &["b".to_string()]));
+    assert_eq!(run.repair, ["a", "b"]);
+    assert_eq!(run.targets, ["line a", "line b"]);
+}
+
+#[tokio::test]
+async fn the_user_can_search_again_from_a_dead_end() {
+    let (mut run, script) = (approved(), Script::with(vec![None, None, bad(), bad()]));
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(matches!(
+        run.state,
+        State::AskUser {
+            stage: Stage::Write,
+            ..
+        }
+    ));
+    assert!(run.search_again());
+    assert_eq!(run.state, State::Working(Stage::Search));
+}
+
+#[tokio::test]
+async fn dropping_the_stuck_line_finishes_the_run() {
+    let (mut run, script) = (approved(), Script::default());
+    let store = Store::in_memory().unwrap();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(run.cross_out("s1", &["a".to_string()]));
+    *script.errors.lock().unwrap() = [bad(), bad()].into();
+    advance(&mut run, &script, &store).await.unwrap();
+    assert!(matches!(run.state, State::AskUser { .. }));
+    assert!(run.drop_line("a"));
+    assert_eq!(run.state, State::Done);
+    assert!(run.repair.is_empty());
+}

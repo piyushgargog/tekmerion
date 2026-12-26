@@ -39,6 +39,21 @@ impl<T: Transport, S: Search> Steps for Team<T, S> {
                         run.claims.push(claim);
                     }
                 }
+                // A line that cites a source now known to be retracted is
+                // repaired along with the rest.
+                let usable_ids: Vec<&str> = usable(&run.claims, &run.sources, &run.crossed_out)
+                    .iter()
+                    .map(|c| c.id.as_str())
+                    .collect();
+                for line in &run.lines {
+                    let lost = line.claims.iter().any(|id| {
+                        !usable_ids.contains(&id.as_str())
+                            && run.claims.iter().any(|c| &c.id == id && c.review.is_some())
+                    });
+                    if lost && !run.repair.contains(&line.id) {
+                        run.repair.push(line.id.clone());
+                    }
+                }
                 // A claim already saved may be enough to repair a line.
                 if run.claims.len() == before
                     && usable(&run.claims, &run.sources, &run.crossed_out).is_empty()

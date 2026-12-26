@@ -59,6 +59,7 @@ const MAX_WAIT: Duration = Duration::from_secs(90);
 const GROUP_MAX_ITEMS: usize = 10;
 const GROUP_MAX_INPUT: u64 = 4_000;
 const CHECK_MAX_OUTPUT: u64 = 2_000;
+const PROMPT_OVERHEAD: u64 = 300;
 const OUTPUT_PER_ITEM: u64 = 150;
 /// Reasoning tokens also count as output.
 const OUTPUT_OVERHEAD: u64 = 500;
@@ -270,7 +271,18 @@ impl<T: Transport> Models<T> {
         answers: &mut [Option<Value>],
     ) -> Result<(), Error> {
         assert_eq!(items.len(), answers.len(), "one answer slot for each item");
-        for group in group_items(items) {
+        // What is left for items after the instruction, the answer and the wrapping.
+        let budget = GROQ_LIMITS
+            .tokens_per_minute
+            .saturating_sub(estimate_tokens(instruction) + CHECK_MAX_OUTPUT + PROMPT_OVERHEAD);
+        if budget == 0 {
+            return Err(Error::BadReply("the instruction is too long".into()));
+        }
+        for group in group_items(items, budget.min(GROUP_MAX_INPUT)) {
+            // One item that can never fit stays unanswered.
+            if estimate_tokens(&items[group.start].to_string()) > budget {
+                continue;
+            }
             let numbered: Vec<Value> = group
                 .clone()
                 .map(|n| json!({ "n": n, "item": items[n] }))
@@ -363,12 +375,12 @@ fn estimate_tokens(text: &str) -> u64 {
 }
 
 /// Splits item numbers into runs that each fit in one request.
-fn group_items(items: &[Value]) -> Vec<std::ops::Range<usize>> {
+fn group_items(items: &[Value], max_input: u64) -> Vec<std::ops::Range<usize>> {
     let mut groups = Vec::new();
     let (mut start, mut size) = (0, 0);
     for (n, item) in items.iter().enumerate() {
         let cost = estimate_tokens(&item.to_string());
-        if n > start && (n - start == GROUP_MAX_ITEMS || size + cost > GROUP_MAX_INPUT) {
+        if n > start && (n - start == GROUP_MAX_ITEMS || size + cost > max_input) {
             groups.push(start..n);
             (start, size) = (n, 0);
         }
