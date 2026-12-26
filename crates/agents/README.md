@@ -27,3 +27,10 @@ The Skeptic compares claims for disagreements against the first 4,500 characters
 
 - A claim too long for one Groq request is left unchecked, so the Writer does not use it.
 - Daily counts reset 24 hours after the first request. The providers reset at a fixed hour.
+
+## The claim record
+
+`publish(&run, &record)` saves a finished run as a new report in `crates/server`'s `Store`, under the names Discovery,
+Extractor, Skeptic and Analyst. `suggest_repairs` asks the Writer for new wording for each fallen line and saves it as a
+suggestion; the line's own text never changes. Nothing checks that wording against the quotes, so it stays an offer for
+the user to read.

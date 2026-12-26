@@ -10,6 +10,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "server",
+ "tekmerion-core",
  "tokio",
 ]
 

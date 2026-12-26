@@ -276,7 +276,8 @@ async fn a_source_found_retracted_gets_its_lines_repaired() {
     assert!(run.lines[0].unbacked && run.lines[0].claims.is_empty());
     assert_eq!(run.lines[1].claims, ["b"]);
     assert!(run.drop_line("l1"));
-    assert_eq!(run.lines.len(), 1);
+    assert!(run.lines[0].dropped && !run.lines[1].dropped);
+    assert!(!run.drop_line("l1"));
 }
 
 #[tokio::test]
@@ -314,4 +315,16 @@ async fn a_line_with_another_source_left_is_not_rewritten() {
     assert_eq!(run.state, State::Done);
     assert_eq!(run.lines[0], line("l1", &["a", "b"]));
     assert_eq!(run.lines[1].claims, ["b"]);
+}
+
+#[tokio::test]
+async fn linking_again_keeps_the_link_to_a_dropped_line() {
+    // The model says nothing rests on anything, and is not asked about l1.
+    let models = models(vec![json!({ "links": [] })]);
+    let mut lines = [line("l1", &["a"]), line("l2", &["a"]), line("l3", &["a"])];
+    lines[0].dropped = true;
+    lines[1].rests_on = vec!["l1".into()];
+    link(&models, &mut lines).await.unwrap();
+    assert_eq!(lines[1].rests_on, ["l1"]);
+    assert!(lines[2].rests_on.is_empty());
 }

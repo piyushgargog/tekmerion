@@ -1,8 +1,10 @@
 //! `cargo run -p agents --example report`
-//! The whole loop with real models. The sources and quotes are MADE UP, because
-//! search (#10, #12) is not built yet.
+//! The whole loop with real models, then into the claim record, where one source
+//! is crossed out. The sources and quotes are MADE UP, because search (#10, #12)
+//! is not built yet.
 
 use agents::*;
+use server::{Store as Record, Who};
 
 struct MadeUp;
 
@@ -68,6 +70,32 @@ async fn main() -> Result<(), Error> {
             "{} {} {:?} rests on {:?}",
             l.id, l.text, l.claims, l.rests_on
         );
+    }
+
+    let record = Record::in_memory().map_err(|e| Error::Store(e.to_string()))?;
+    let id = publish(&run, &record)?;
+    let saved = record.get(&id).map_err(|e| Error::Store(e.to_string()))?;
+    let Some(first) = saved.lines.first().and_then(|l| l.claims.first()) else {
+        return Ok(());
+    };
+    let source = &saved
+        .claims
+        .iter()
+        .find(|c| &c.id == first)
+        .unwrap()
+        .source_id;
+    record
+        .cross_out(&id, source, true, Who::User)
+        .map_err(|e| Error::Store(e.to_string()))?;
+    let suggested = suggest_repairs(&team.models, Tier::Lite, &record, &id).await?;
+
+    let after = record.get(&id).map_err(|e| Error::Store(e.to_string()))?;
+    println!("\nCrossed out {source}. Suggestions saved: {suggested}");
+    for (now, l) in after.judge().iter().zip(&after.lines) {
+        println!("{} {:?}: {}", l.id, now.state, l.text);
+        if let Some(new) = &l.suggestion {
+            println!("   suggested: {} {:?}", new.text, new.claims);
+        }
     }
     Ok(())
 }

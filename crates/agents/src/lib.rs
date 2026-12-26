@@ -5,6 +5,7 @@
 mod analyst;
 mod limit;
 mod planner;
+mod publish;
 mod record;
 mod run;
 mod skeptic;
@@ -21,6 +22,7 @@ use tokio::time::sleep;
 pub use analyst::{Score, correct, link, score, sources_of};
 pub use limit::{Limiter, Limits};
 pub use planner::plan;
+pub use publish::{publish, suggest_repairs};
 pub use record::{Claim, Line, LinkedBy, Review, Source, Verdict};
 pub use run::{Run, Stage, State, Steps, advance};
 pub use skeptic::review;

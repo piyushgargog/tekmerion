@@ -67,4 +67,7 @@ pub struct Line {
     /// Something it rested on was taken out, so the user should look at it.
     #[serde(default)]
     pub check_again: bool,
+    /// The user took it out. It stays in the run, so lines under it keep their link.
+    #[serde(default)]
+    pub dropped: bool,
 }
