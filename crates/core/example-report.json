@@ -1,0 +1,198 @@
+{
+  "id": "8f0c2c5e-7a35-4b0e-9d5c-2f4f0b6a1d11",
+  "kind": "question",
+  "title": "Does using AI help students learn?",
+  "created_at": "2026-12-26T09:00:00Z",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "The effect of ChatGPT on students’ learning performance, learning perception, and higher-order thinking: insights from a meta-analysis",
+      "authors": [
+        "Wang",
+        "Fan"
+      ],
+      "year": 2025,
+      "doi": "10.1057/s41599-025-04787-y",
+      "url": "https://doi.org/10.1057/s41599-025-04787-y",
+      "notice": "retracted",
+      "notice_date": "2026-04-22",
+      "includes": [],
+      "crossed_out": false
+    },
+    {
+      "id": "s2",
+      "title": "AI tutoring outperforms in-class active learning: an RCT introducing a novel research-based design in an authentic educational setting",
+      "authors": [
+        "Kestin",
+        "Miller",
+        "Klales",
+        "Milbourne",
+        "Ponti"
+      ],
+      "year": 2025,
+      "doi": null,
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12179260/",
+      "notice": "not_checked",
+      "notice_date": null,
+      "includes": [],
+      "crossed_out": false
+    },
+    {
+      "id": "s3",
+      "title": "Generative AI without guardrails can harm learning: Evidence from high school mathematics",
+      "authors": [
+        "Bastani",
+        "Bastani",
+        "Sungu",
+        "Ge",
+        "Kabakcı",
+        "Mariman"
+      ],
+      "year": 2025,
+      "doi": "10.1073/pnas.2422633122",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12232635/",
+      "notice": "corrected",
+      "notice_date": null,
+      "includes": [],
+      "crossed_out": false
+    },
+    {
+      "id": "s4",
+      "title": "LLAMA LIMA",
+      "authors": [
+        "Strohmaier"
+      ],
+      "year": 2026,
+      "doi": null,
+      "url": "https://arxiv.org/abs/2601.18685",
+      "notice": "not_checked",
+      "notice_date": null,
+      "includes": [
+        "s3"
+      ],
+      "crossed_out": false
+    }
+  ],
+  "claims": [
+    {
+      "id": "c1",
+      "source_id": "s1",
+      "text": "ChatGPT has a large positive effect on learning.",
+      "quote": "ChatGPT has a large positive impact on improving learning performance",
+      "found_at": "2026-12-26T09:00:00Z",
+      "review": {
+        "verdict": "supported",
+        "origin": null,
+        "disputed_by": []
+      }
+    },
+    {
+      "id": "c2",
+      "source_id": "s2",
+      "text": "An AI tutor helped students learn more in less time.",
+      "quote": "students learn significantly more in less time when using the AI tutor",
+      "found_at": "2026-12-26T09:00:00Z",
+      "review": {
+        "verdict": "supported",
+        "origin": null,
+        "disputed_by": []
+      }
+    },
+    {
+      "id": "c3",
+      "source_id": "s3",
+      "text": "GPT-4 raised practice scores while students had it.",
+      "quote": "having GPT-4 access while solving problems significantly improves performance",
+      "found_at": "2026-12-26T09:00:00Z",
+      "review": {
+        "verdict": "supported",
+        "origin": null,
+        "disputed_by": []
+      }
+    },
+    {
+      "id": "c4",
+      "source_id": "s3",
+      "text": "Scores dropped once a plain chatbot was taken away.",
+      "quote": "when access is subsequently taken away, students actually perform worse than those who never had access",
+      "found_at": "2026-12-26T09:00:00Z",
+      "review": {
+        "verdict": "supported",
+        "origin": null,
+        "disputed_by": []
+      }
+    },
+    {
+      "id": "c5",
+      "source_id": "s4",
+      "text": "Across maths studies, AI had a positive effect.",
+      "quote": "Results indicate a robust overall positive effect",
+      "found_at": "2026-12-26T09:00:00Z",
+      "review": {
+        "verdict": "supported",
+        "origin": null,
+        "disputed_by": []
+      }
+    }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "text": "AI tutors can help students learn.",
+      "claims": [
+        "c1",
+        "c2"
+      ],
+      "rests_on": [],
+      "linked_by": "agent",
+      "suggestion": null
+    },
+    {
+      "id": "l2",
+      "text": "ChatGPT has a large positive effect on learning.",
+      "claims": [
+        "c1"
+      ],
+      "rests_on": [],
+      "linked_by": "agent",
+      "suggestion": {
+        "text": "It depends how AI is used. A well-built tutor helped. A plain chatbot hurt later exam scores.",
+        "claims": [
+          "c2",
+          "c4"
+        ]
+      }
+    },
+    {
+      "id": "l3",
+      "text": "So its broad use should be encouraged.",
+      "claims": [],
+      "rests_on": [
+        "l2"
+      ],
+      "linked_by": "agent",
+      "suggestion": null
+    },
+    {
+      "id": "l4",
+      "text": "AI can raise maths scores.",
+      "claims": [
+        "c3",
+        "c5"
+      ],
+      "rests_on": [],
+      "linked_by": "agent",
+      "suggestion": null
+    },
+    {
+      "id": "l5",
+      "text": "Take a plain chatbot away, and exam scores can drop.",
+      "claims": [
+        "c4"
+      ],
+      "rests_on": [],
+      "linked_by": "agent",
+      "suggestion": null
+    }
+  ]
+}
