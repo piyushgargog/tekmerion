@@ -11,3 +11,6 @@ export const lineNumber = (report: Report, id: string) => report.lines.findIndex
 // The lines that quote a source directly.
 export const linesUsing = (report: Report, sourceId: string) =>
   report.lines.filter((l) => sourcesOf(report, l.claimIds).includes(sourceId));
+
+// What happens to a fallen line that has no new one to offer. The same words as the prototype.
+export const NO_REPAIR = "Next, our AI agents would look for new proof. If they find none, you decide.";

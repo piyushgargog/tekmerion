@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type PointerEvent } from "react";
 import { crossOut, keepSources, toggleSource, type Crossed } from "@/lib/crossed";
 import { judge, repairFor, sourcesOf } from "@/lib/judge";
 import type { Report, State } from "@/lib/types";
-import { lineNumber, sourceById, STATE_ICON, STATE_LABEL } from "./model";
+import { lineNumber, NO_REPAIR, sourceById, STATE_ICON, STATE_LABEL } from "./model";
 import { Icon, Segmented, Toggle } from "./ui";
 
 export type Mode = "bulb" | "meter" | "curtain";
@@ -126,6 +126,7 @@ export function BulbTab({ report, crossed, line, onChange }: Pick<Props, "report
         <p>{current.text}</p>
         {verdict.why && <small>{verdict.why}</small>}
         {repair && <small className="repair"><b>New line:</b> {repair.text} {sourcesOf(report, repair.claimIds).map((id) => `(${id})`).join(" ")}<em>Rewritten by hand. The agents will do this step.</em></small>}
+        {verdict.state === "falls" && !repair && <small className="next-step">{NO_REPAIR}</small>}
       </div>
 
       <div className="swatches" role="group" aria-label="Lamp colour">

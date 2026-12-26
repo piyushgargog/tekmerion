@@ -304,6 +304,7 @@ body { margin: 0; }
 .sx .line-card[aria-current="true"] { outline: 2px solid var(--s-on); outline-offset: -2px; }
 .sx .cards.quotes { grid-template-columns: 1fr; }
 .sx blockquote { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 10px; border-left: 3px solid var(--s-on); font-size: 12.5px; }
+.sx .next-step { margin-top: 8px; padding: 8px 12px; border-radius: 14px; color: var(--s-ink); border: 1px dashed var(--s-warn); }
 .verdict .repair em { display: block; margin-top: 4px; font-style: normal; font-size: 11px; color: var(--s-soft); }
 
 /* The web layout */
